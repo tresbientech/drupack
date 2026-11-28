@@ -1,0 +1,66 @@
+# Where release-node.py looks up the security fixes of each row of the upstream run's summary:
+#
+#   ROW: SOURCE [PACKAGE TAG]
+#
+# SOURCE is php.net, none, or an OSV.dev ecosystem. TAG names the version OSV.dev reads, where
+# {} is the row's value and {_} the value with _ for each dot. A GIT package is the repository URL
+# in lower case, as OSV.dev keeps its CVE records. A launcher Go module with no line is its own
+# Go package. tests/upstream checks that every row upstream.py writes has a line.
+
+PHP: php.net
+Composer: Packagist composer/composer {}
+FrankenPHP: Go github.com/dunglas/frankenphp {}
+Go: Go stdlib {}
+SQLite: GIT https://github.com/sqlite/sqlite version-{}
+libaom: GIT https://aomedia.googlesource.com/aom {}
+
+brotli: GIT https://github.com/google/brotli {}
+curl: GIT https://github.com/curl/curl {}
+ext-apcu: GIT https://github.com/krakjoe/apcu {}
+ext-brotli: GIT https://github.com/kjdev/php-ext-brotli {}
+ext-igbinary: GIT https://github.com/igbinary/igbinary {}
+ext-zip: GIT https://github.com/pierrejoye/php_zip {}
+freetype: GIT https://gitlab.freedesktop.org/freetype/freetype {}
+gettext: GIT https://git.savannah.gnu.org/git/gettext.git v{}
+icu: GIT https://github.com/unicode-org/icu {}
+idn2: GIT https://gitlab.com/libidn/libidn2 v{}
+ldap: GIT https://git.openldap.org/openldap/openldap OPENLDAP_REL_ENG_{_}
+libavif: GIT https://github.com/aomediacodec/libavif {}
+libcares: GIT https://github.com/c-ares/c-ares {}
+libiconv: GIT https://git.savannah.gnu.org/git/libiconv.git v{}
+libjpeg: GIT https://github.com/libjpeg-turbo/libjpeg-turbo {}
+libpng: GIT https://github.com/pnggroup/libpng {}
+libsodium: GIT https://github.com/jedisct1/libsodium {}
+libssh2: GIT https://github.com/libssh2/libssh2 {}
+libunistring: GIT https://git.savannah.gnu.org/git/libunistring.git v{}
+libwebp: GIT https://chromium.googlesource.com/webm/libwebp {}
+libxml2: GIT https://gitlab.gnome.org/gnome/libxml2 {}
+libxslt: GIT https://gitlab.gnome.org/gnome/libxslt v{}
+libyaml: GIT https://github.com/yaml/libyaml {}
+libzip: GIT https://github.com/nih-at/libzip {}
+nghttp2: GIT https://github.com/nghttp2/nghttp2 {}
+nghttp3: GIT https://github.com/ngtcp2/nghttp3 {}
+ngtcp2: GIT https://github.com/ngtcp2/ngtcp2 {}
+openssl: GIT https://github.com/openssl/openssl {}
+postgresql: GIT https://github.com/postgres/postgres {}
+watcher: GIT https://github.com/e-dant/watcher {}
+xz: GIT https://github.com/tukaani-project/xz {}
+zlib: GIT https://github.com/madler/zlib {}
+zstd: GIT https://github.com/facebook/zstd {}
+
+# The PHP and SQLite rows check these sources.
+php-src: none
+sqlite: none
+# These record a file, which names no tag. OSV.dev lists krb5 under its krb5-X-final tags.
+bzip2: none
+krb5: none
+# No git tag names these releases.
+gmp: none
+libedit: none
+ncurses: none
+# The release files carry none of these, or they have no advisories.
+CA bundle: none
+static-php-cli: none
+golangci-lint: none
+govulncheck: none
+Go modules: none

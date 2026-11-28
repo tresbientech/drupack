@@ -4,9 +4,11 @@ Run with:
     python3 -m unittest discover -s tests/upstream
 """
 
+import ast
 import base64
 import contextlib
 import hashlib
+import http.client
 import importlib.util
 import io
 import json
@@ -876,16 +878,153 @@ class ReleaseNode(unittest.TestCase):
         self.assertEqual(upstream.bumped(body),
                          [("PHP", "8.5.12", "8.5.13"), ("static-php-cli", "5e913373a08c", "0a1b2c3d4e5f")])
 
+    PHP_LINE = {"8.5.13": {"tags": ["security"]}, "8.5.12": {"tags": []}, "8.5.11": {"tags": ["security"]},
+                "8.5.10": {"tags": ["security"]}}
+    CURL = ("curl", "curl-8_17_0", "curl-8_18_0")
+    UNCHECKED_OSV = ("Security fixes unchecked: OSV.dev did not answer", [])
+
+    def remote(self, php=PHP_LINE, batch=None, records=None):
+        """Stands in for php.net and OSV.dev, and records each request. RECORDS holds OSV.dev's answer
+        per id asked. An answer that is an exception is raised."""
+        self.asked = []
+
+        def fetch(url, data=None):
+            self.asked.append((url, data and json.loads(data)))
+            if url.startswith(upstream.PHP_RELEASES):
+                answer = php
+            elif url == self.module.OSV_BATCH:
+                answer = batch
+            else:
+                answer = records[url.removeprefix(self.module.OSV_RECORD)]
+            if isinstance(answer, Exception):
+                raise answer
+            return json.dumps(answer)
+        self.module.fetch = fetch
+
     def test_the_notes_list_each_move_escaped(self):
-        self.assertEqual(self.module.upgrades_html(["PHP 8.5.12 to 8.5.13", "<b> 1 to 2&3"]),
-                         "<h3>Upgraded packages</h3>\n<ul>\n<li>PHP 8.5.12 to 8.5.13</li>\n"
-                         "<li>&lt;b&gt; 1 to 2&amp;3</li>\n</ul>\n")
-        self.assertEqual(self.module.upgrades_markdown(["PHP 8.5.12 to 8.5.13", "<b> 1 to 2&3"]),
-                         "## Upgraded packages\n\n- PHP 8.5.12 to 8.5.13\n- &lt;b&gt; 1 to 2&amp;3\n")
+        self.remote(batch={"results": [{}, {}]})
+        rows = [("CA bundle", "2026-08-13", "2026-11-05"), ("curl", "<b>", "2&3_[x]")]
+        self.assertEqual(self.module.sections(rows, self.module.html_section),
+                         "<h3>Upgraded packages</h3>\n<ul>\n<li>CA bundle 2026-08-13 to 2026-11-05</li>\n"
+                         "<li>curl &lt;b&gt; to 2&amp;3_[x]</li>\n</ul>\n")
+        self.assertEqual(self.module.sections(rows, self.module.markdown_section),
+                         "## Upgraded packages\n\n- CA bundle 2026-08-13 to 2026-11-05\n- curl &lt;b&gt; to 2&amp;3\\_\\[x\\]\n\n")
 
     def test_a_tag_without_a_move_gets_no_heading(self):
-        self.assertEqual(self.module.upgrades_html([]), "")
-        self.assertEqual(self.module.upgrades_markdown([]), "")
+        self.assertEqual(self.module.sections([], self.module.html_section), "")
+        self.assertEqual(self.module.sections([], self.module.markdown_section), "")
+
+    def test_a_php_move_lists_each_security_release_it_crosses(self):
+        self.remote()
+        self.assertEqual(self.module.security_fixes([("PHP", "8.5.10", "8.5.13")]),
+                         [("PHP 8.5.10 to 8.5.13", [("8.5.11", "https://www.php.net/ChangeLog-8.php#8.5.11"),
+                                                     ("8.5.13", "https://www.php.net/ChangeLog-8.php#8.5.13")])])
+        self.assertEqual(self.asked, [("https://www.php.net/releases/index.php?json&version=8.5&max=-1", None)])
+
+    def test_a_php_move_past_no_security_release_gets_no_section(self):
+        self.remote()
+        rows = [("PHP", "8.5.11", "8.5.12")]
+        self.assertEqual(self.module.security_fixes(rows), [])
+        self.assertNotIn("Security fixes", self.module.sections(rows, self.module.markdown_section))
+
+    def test_a_php_net_that_fails_or_lists_no_target_leaves_the_fixes_unchecked(self):
+        unchecked = [("Security fixes unchecked: php.net did not answer", [])]
+        for answer in (urllib.error.URLError("timed out"), http.client.IncompleteRead(b""), "not a list",
+                       {"8.5.12": {"tags": []}}, {"8.5.13": {"tags": "security"}}, {"9.0.0": {"tags": []}}):
+            with self.subTest(answer=answer):
+                self.remote(php=answer)
+                self.assertEqual(self.module.security_fixes([("PHP", "8.5.12", "8.5.13")]), unchecked)
+
+    def test_both_notes_carry_the_same_security_links(self):
+        self.remote()
+        rows = [("PHP", "8.5.12", "8.5.13")]
+        html = self.module.sections(rows, self.module.html_section)
+        markdown = self.module.sections(rows, self.module.markdown_section)
+        self.assertIn('<h3>Security fixes</h3>\n<ul>\n<li>PHP 8.5.12 to 8.5.13: '
+                      '<a href="https://www.php.net/ChangeLog-8.php#8.5.13">8.5.13</a></li>\n</ul>\n', html)
+        self.assertIn("## Security fixes\n\n- PHP 8.5.12 to 8.5.13: "
+                      "[8.5.13](https://www.php.net/ChangeLog-8.php#8.5.13)\n\n", markdown)
+
+    @staticmethod
+    def fixed(vuln, *aliases):
+        """An OSV.dev record of VULN."""
+        return {"id": vuln, "aliases": list(aliases)}
+
+    def test_an_osv_fix_is_listed_by_its_cve_and_linked_to_its_record(self):
+        self.remote(batch={"results": [{"vulns": [{"id": "CURL-CVE-2025-1"}, {"id": "CURL-CVE-2025-2"}]},
+                                       {"vulns": [{"id": "CURL-CVE-2025-2"}]}]},
+                    records={"CURL-CVE-2025-1": self.fixed("CURL-CVE-2025-1", "CVE-2025-1"),
+                             "CURL-CVE-2025-2": self.fixed("CURL-CVE-2025-2")})
+        self.assertEqual(self.module.security_fixes([self.CURL]),
+                         [("curl curl-8_17_0 to curl-8_18_0", [("CVE-2025-1", "https://osv.dev/vulnerability/CURL-CVE-2025-1")])])
+        (url, sent), *_ = self.asked
+        self.assertEqual(url, "https://api.osv.dev/v1/querybatch")
+        self.assertEqual(sent, {"queries": [
+            {"package": {"ecosystem": "GIT", "name": "https://github.com/curl/curl"}, "version": "curl-8_17_0"},
+            {"package": {"ecosystem": "GIT", "name": "https://github.com/curl/curl"}, "version": "curl-8_18_0"}]})
+
+    def test_records_of_one_advisory_give_one_entry_and_an_advisory_still_open_gives_none(self):
+        self.remote(batch={"results": [{"vulns": [{"id": "GHSA-aaaa"}, {"id": "CVE-2025-3"}, {"id": "GHSA-bbbb"},
+                                                  {"id": "GHSA-cccc"}, {"id": "GHSA-dddd"}, {"id": "GO-2025-1"},
+                                                  {"id": "GHSA-eeee"}]},
+                                       {"vulns": [{"id": "CVE-2025-4"}, {"id": "GO-2025-2"}]}]},
+                    records={"GHSA-aaaa": self.fixed("GHSA-aaaa", "CVE-2025-3"), "CVE-2025-3": self.fixed("CVE-2025-3", "GHSA-aaaa"),
+                             "GHSA-bbbb": self.fixed("GHSA-bbbb", "CVE-2025-4"), "CVE-2025-4": self.fixed("CVE-2025-4"),
+                             "GHSA-cccc": {"id": "GHSA-cccc", "withdrawn": "2026-01-01"},
+                             "GHSA-dddd": self.fixed("GHSA-dddd", "GO-2025-1"), "GO-2025-1": self.fixed("GO-2025-1", "GHSA-dddd"),
+                             "GHSA-eeee": self.fixed("GHSA-eeee", "CVE-2025-5"), "GO-2025-2": self.fixed("GO-2025-2", "CVE-2025-5")})
+        self.assertEqual(self.module.security_fixes([self.CURL]),
+                         [("curl curl-8_17_0 to curl-8_18_0", [("CVE-2025-3", "https://osv.dev/vulnerability/CVE-2025-3"),
+                                                               ("GHSA-dddd", "https://osv.dev/vulnerability/GHSA-dddd")])])
+
+    def test_osv_finding_nothing_gives_no_section(self):
+        self.remote(batch={"results": [{}, {"vulns": []}]})
+        self.assertEqual(self.module.sections([self.CURL], self.module.html_section).count("<h3>"), 1)
+
+    def test_each_row_queries_its_package_under_its_tag(self):
+        self.remote(batch={"results": [{}, {}, {}, {}]})
+        self.module.security_fixes([("golang.org/x/crypto", "v0.57.0", "v0.59.0"), ("ldap", "2.7.1", "2.7.2"),
+                                    ("golang.org/x/sys", "none", "v0.50.0"), ("CA bundle", "2026-08-13", "2026-11-05")])
+        (_, sent), = self.asked
+        self.assertEqual([(query["package"]["ecosystem"], query["package"]["name"], query["version"]) for query in sent["queries"]],
+                         [("Go", "golang.org/x/crypto", "v0.57.0"), ("Go", "golang.org/x/crypto", "v0.59.0"),
+                          ("GIT", "https://git.openldap.org/openldap/openldap", "OPENLDAP_REL_ENG_2_7_1"),
+                          ("GIT", "https://git.openldap.org/openldap/openldap", "OPENLDAP_REL_ENG_2_7_2")])
+
+    def test_an_osv_that_fails_leaves_its_rows_unchecked_and_keeps_the_php_list(self):
+        php = ("PHP 8.5.12 to 8.5.13", [("8.5.13", "https://www.php.net/ChangeLog-8.php#8.5.13")])
+        fixed = {"results": [{"vulns": [{"id": "CVE-2025-5"}]}, {}]}
+        for batch, records in ((urllib.error.URLError("refused"), None), (RecursionError(), None), ("not an object", None),
+                               ({"results": [{}]}, None), ({"results": [{"next_page_token": "2"}, {}]}, None),
+                               ({"results": [{}, {"error": "lookup failed"}]}, None),
+                               ({"results": [{"vulns": [{"id": "../admin"}]}, {}]}, None),
+                               (fixed, {"CVE-2025-5": {"id": "CVE-2025-6"}}),
+                               (fixed, {"CVE-2025-5": {"id": "CVE-2025-5", "aliases": "CVE-2025-6"}})):
+            with self.subTest(batch=batch, records=records):
+                self.remote(batch=batch, records=records)
+                self.assertEqual(self.module.security_fixes([("PHP", "8.5.12", "8.5.13"), self.CURL]), [php, self.UNCHECKED_OSV])
+
+    def test_a_row_with_no_map_line_stops_the_notes(self):
+        for source in ("libnew", "gocloud.dev"):
+            with self.subTest(source=source), self.assertRaises(KeyError):
+                self.module.security_fixes([(source, "1.0", "1.1")])
+
+    def unmapped(self, packages):
+        """Each row name upstream.py writes that PACKAGES has no line for."""
+        self.module.OSV_PACKAGES = packages
+        calls = (node for node in ast.walk(ast.parse((ROOT / "build/release/upstream.py").read_text()))
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ("row", "moves"))
+        written = {call.args[0].value for call in calls if isinstance(call.args[0], ast.Constant)}
+        artifacts = {line.split()[0] for line in (ROOT / upstream.LIBRARY_VERSIONS).read_text().splitlines()}
+        return (written | {name for name, _, _ in upstream.GO_TOOLS} | artifacts) - set(self.module.osv_packages())
+
+    def test_every_row_upstream_py_writes_has_a_map_line(self):
+        packages = self.module.OSV_PACKAGES
+        self.assertEqual(self.unmapped(packages), set())
+        copy = Path(tempfile.mkdtemp()) / "osv-packages.txt"
+        self.addCleanup(shutil.rmtree, copy.parent)
+        copy.write_text("".join(line for line in packages.read_text().splitlines(True) if not line.startswith("curl:")))
+        self.assertEqual(self.unmapped(copy), {"curl"})
 
     FIRST_STEP = """<form id="search-block-form"><input type="text" name="search_block_form" value=""></form>
         <textarea name="stray">outside any form</textarea>
@@ -962,6 +1101,19 @@ class Download(unittest.TestCase):
         redirected = urllib.request.HTTPRedirectHandler().redirect_request(
             opened[0], None, 302, "Found", {}, "https://downloads.example/tool")
         self.assertIsNone(redirected.get_header("Authorization"))
+
+    def test_a_post_sends_its_body_and_no_token_outside_github(self):
+        opened = []
+
+        def urlopen(request, timeout):
+            opened.append(request)
+            return io.BytesIO(b"{}")
+
+        with mock.patch.dict("os.environ", {"GITHUB_TOKEN": "runner-token"}), \
+                mock.patch.object(urllib.request, "urlopen", urlopen):
+            self.assertEqual(upstream.fetch("https://api.osv.dev/v1/querybatch", b'{"queries": []}'), "{}")
+        self.assertEqual((opened[0].get_method(), opened[0].data), ("POST", b'{"queries": []}'))
+        self.assertIsNone(opened[0].get_header("Authorization"))
 
 
 class GoPins(unittest.TestCase):

@@ -112,8 +112,8 @@ RELEASE = re.compile(r"v?(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)(\d+))?", re.IGNO
 STABILITY = {"alpha": 0, "beta": 1, "rc": 2, None: 3}
 
 
-def download(url):
-    request = urllib.request.Request(url)
+def download(url, data=None):
+    request = urllib.request.Request(url, data=data)
     # A GitHub runner's token lifts the API's per-address rate limit. urllib copies a plain
     # header to a redirect's target, which may be another host.
     if url.startswith("https://api.github.com/") and os.environ.get("GITHUB_TOKEN"):
@@ -122,8 +122,8 @@ def download(url):
         return response.read()
 
 
-def fetch(url):
-    return download(url).decode()
+def fetch(url, data=None):
+    return download(url, data).decode()
 
 
 def head(url, headers):

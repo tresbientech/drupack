@@ -80,6 +80,11 @@ Drupack pins PHP, FrankenPHP, Go and its modules, Composer and the CA bundle. st
 
 - The `notes` job writes the release notes with `drupalorg-cli`, pinned by version and SHA-256, from the commits that name an issue. Bug gives "Bug fixes" and Feature gives "New features". The script never ticks "Security update".
 - A bump release's notes open with an "Upgraded packages" list: every `bumped` row of the summary in the tag commit's body, as name, old value and new value. The node on drupal.org and the GitHub Release both carry it. `upstream.py` holds the one reader of that table.
+- A "Security fixes" list follows it in both. A PHP move lists each release it crosses that php.net tags `security`, linked to PHP's ChangeLog.
+- Every other move lists the OSV.dev advisories that match its old value and not its new one. An advisory whose alias the new value still matches is left out. Each appears once, under its CVE when it has one, linked to its OSV.dev record.
+- `build/release/osv-packages.txt` names the OSV.dev package of each summary row, or `none`. A launcher Go module row is its own Go package. A unit test fails on a row the file lacks.
+- OSV.dev reads a git tag only once it has indexed it, and holds no tag records for libwebp, libaom, libavif, libsodium, libyaml, APCu, gettext or libiconv. Their moves list nothing.
+- A source that fails or answers out of shape gives "Security fixes unchecked: SOURCE did not answer", and the release goes on. The list never states that a release has no fixes.
 - The `node` job posts the form as `nod_bot` with `build/release/release-node.py`, once the tag run has published.
 - `DRUPAL_ORG_SESSION` holds the `Cookie` header of a browser logged in as `nod_bot`. The cookie goes to `www.drupal.org` only. A redirect that leaves that site stops the script.
 - The `node` job runs this repository's code alone. The `notes` job runs `drupalorg-cli` and holds no secret.

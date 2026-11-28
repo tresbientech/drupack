@@ -4,15 +4,15 @@ drupal/drupack version from one, and drupal.org has no API that creates it.
 
     python3 build/release/release-node.py check            stops while Packagist lists no release for the highest tag
     python3 build/release/release-node.py notes TAG PHAR   prints the release notes of TAG, as HTML
-    python3 build/release/release-node.py upgrades TAG     prints the pins TAG's upstream run moved, as Markdown
+    python3 build/release/release-node.py upgrades TAG     prints the pins TAG's upstream run moved and their security fixes, as Markdown
     python3 build/release/release-node.py entry TAG        prints what the release form takes for TAG, as Markdown
     python3 build/release/release-node.py session          stops when the session no longer opens the release form
     python3 build/release/release-node.py form TAG         prints the fields of the form's second step for TAG
     python3 build/release/release-node.py post TAG         creates the release of TAG
 
 entry and post read the notes from standard input. PHAR is drupalorg-cli, which writes the notes
-from the commits since the tag before. notes puts the pins TAG's upstream run moved above them, and
-upgrades gives the GitHub Release the same list.
+from the commits since the tag before. notes puts the pins TAG's upstream run moved above them, then
+the security releases those moves cross, and upgrades gives the GitHub Release the same two lists.
 
 session, form and post act as nod_bot. DRUPAL_ORG_SESSION holds the Cookie request header of a
 browser logged in on www.drupal.org, copied whole from the developer tools' Network tab. The form
@@ -20,6 +20,7 @@ has two steps: the first picks the tag and saves nothing, the second saves. form
 """
 
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -29,9 +30,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from html import escape
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
+from pathlib import Path
 
-from upstream import PACKAGIST_METADATA, bumped, fetch, release_key
+from upstream import PACKAGIST_METADATA, PHP_RELEASES, bumped, fetch, go_requirements, release_key, version_key
 
 PACKAGE = "drupal/drupack"
 HOST = "www.drupal.org"
@@ -49,6 +52,15 @@ PLACEHOLDER = "<p><em>Add a summary here</em></p>\n"
 BOT = '<a href="https://www.drupal.org/u/nod_bot">nod_bot</a>'
 OWNER = '<a href="https://www.drupal.org/u/nod_">nod_</a>'
 UPGRADES = "Upgraded packages"
+FIXES = "Security fixes"
+OSV_PACKAGES = Path(__file__).with_name("osv-packages.txt")
+OSV_BATCH = "https://api.osv.dev/v1/querybatch"
+OSV_RECORD = "https://api.osv.dev/v1/vulns/"
+OSV_PAGE = "https://osv.dev/vulnerability/"
+# An OSV.dev id, such as CVE-2025-0167 or GHSA-47f6-5gq3-vx9c. It ends a link's path.
+OSV_ID = re.compile(r"[A-Z][A-Za-z0-9.:_-]*")
+# The source of the PHP row, in osv-packages.txt and the unchecked item.
+PHP_NET = "php.net"
 CONTRIBUTORS = re.compile(r"<h3>Contributors \(\d+\)</h3>\n<p>(.+)</p>\n")
 TAG_FIELD = "field_release_vcs_label[und][0][value]"
 NOTES_FIELD = "body[und][0][value]"
@@ -186,25 +198,160 @@ def credited(notes):
     return CONTRIBUTORS.sub(owner, notes, count=1)
 
 
-def upgraded(tag):
-    """Each pin the upstream run moved in TAG's commit, whose body holds the run's summary."""
+def moved(tag):
+    """The source, old value and new value of each pin the upstream run moved in TAG's commit,
+    whose body holds the run's summary."""
     body = subprocess.run(["git", "log", "-1", "--format=%b", tag], check=True, capture_output=True, text=True).stdout
-    return [f"{source} {current} to {found}" for source, current, found in bumped(body)]
+    return bumped(body)
 
 
-def upgrades_html(moves):
-    if not moves:
-        return ""
-    # The versions reached the commit body from php.net, the Go proxy and other remote sources.
-    items = "".join(f"<li>{escape(move)}</li>\n" for move in moves)
-    return f"<h3>{UPGRADES}</h3>\n<ul>\n{items}</ul>\n"
+def move(source, old, new):
+    return f"{source} {old} to {new}"
 
 
-def upgrades_markdown(moves):
-    if not moves:
-        return ""
-    # GitHub renders the HTML a release body holds.
-    return f"## {UPGRADES}\n\n" + "".join(f"- {escape(move)}\n" for move in moves)
+def php_security(old, new):
+    """The ChangeLog link of each PHP release after OLD, up to NEW, that php.net tags security."""
+    line = ".".join(new.split(".")[:2])
+    # php.net's answer is remote input. max=-1 lists every release of the line.
+    releases = json.loads(fetch(f"{PHP_RELEASES}{line}&max=-1"))
+    if not (isinstance(releases, dict) and new in releases and all(
+            re.fullmatch(rf"{re.escape(line)}\.[0-9]+", version) and isinstance(release, dict)
+            and isinstance(release.get("tags"), list) for version, release in releases.items())):
+        raise ValueError(f"php.net gave no valid release list for PHP {line}")
+    crossed = sorted((version for version, release in releases.items() if "security" in release["tags"]
+                      and version_key(old) < version_key(version) <= version_key(new)), key=version_key)
+    return [(version, f"https://www.php.net/ChangeLog-{line.split('.')[0]}.php#{version}") for version in crossed]
+
+
+def php_fixes(rows):
+    return [(move(*row), links) for row in rows if (links := php_security(row[1], row[2]))]
+
+
+def osv_answer(url, body=None):
+    """OSV.dev's answer at URL, as a dict. The answer is remote input."""
+    answer = json.loads(fetch(url, body and json.dumps(body).encode()))
+    if not isinstance(answer, dict):
+        raise ValueError(f"{url} answered no object")
+    return answer
+
+
+def osv_list(value, key):
+    """VALUE's KEY, a list of objects in each OSV.dev answer that holds it."""
+    found = value.get(key, [])
+    if not isinstance(found, list) or not all(isinstance(item, dict) for item in found):
+        raise ValueError(f"OSV.dev gave a malformed {key} list")
+    return found
+
+
+def osv_ids(result):
+    """The ids of one query's result. A result that holds a next page or an error is cut short."""
+    vulns = osv_list(result, "vulns")
+    if result.keys() - {"vulns"} or not all(isinstance(vuln.get("id"), str) and OSV_ID.fullmatch(vuln["id"]) for vuln in vulns):
+        raise ValueError("OSV.dev gave a partial or malformed id list")
+    return {vuln["id"] for vuln in vulns}
+
+
+def osv_record(vuln):
+    """VULN's id with its aliases, or None when OSV.dev has withdrawn it."""
+    record = osv_answer(OSV_RECORD + vuln)
+    aliases = record.get("aliases", [])
+    if record.get("id") != vuln or not isinstance(aliases, list) or not all(
+            isinstance(alias, str) and OSV_ID.fullmatch(alias) for alias in aliases):
+        raise ValueError(f"OSV.dev gave no valid record for {vuln}")
+    return None if "withdrawn" in record else {vuln, *aliases}
+
+
+def tag(template, value):
+    return re.sub(r"\{(_?)\}", lambda match: value.replace(".", match.group(1)) if match.group(1) else value, template)
+
+
+def osv_row(row, candidates, new):
+    """ROW's item: the advisories its old value matches and its new value leaves, one per alias group,
+    by its CVE when it has one."""
+    asked = sorted(candidates | new)
+    # A GIT row can match a hundred advisories, at a quarter second per record read.
+    with ThreadPoolExecutor(8) as pool:
+        records = dict(zip(asked, pool.map(osv_record, asked)))
+    # An advisory whose id or alias the new value still matches did not get fixed.
+    still = set(new).union(*filter(None, (records[vuln] for vuln in new)))
+    groups = []
+    for vuln in sorted(candidates):
+        ids = records[vuln]
+        if ids is None or ids & still:
+            continue
+        joined = [group for group in groups if group[0] & ids]
+        groups = [group for group in groups if group not in joined] + [
+            (ids.union(*(group[0] for group in joined)), min([vuln, *(group[1] for group in joined)]))]
+    links = sorted((min((i for i in ids if i.startswith("CVE-")), default=first), OSV_PAGE + first) for ids, first in groups)
+    return (move(*row), links) if links else None
+
+
+def osv_fixes(checks):
+    """One item per row whose old value OSV.dev matches to an advisory its new value leaves."""
+    queries = [{"package": {"ecosystem": ecosystem, "name": name}, "version": tag(template, value)}
+               for (source, old, new), (ecosystem, name, template) in checks for value in (old, new)]
+    results = osv_list(osv_answer(OSV_BATCH, {"queries": queries}), "results")
+    if len(results) != len(queries):
+        raise ValueError("OSV.dev answered another number of queries")
+    pairs = ((row, osv_ids(results[2 * index]), osv_ids(results[2 * index + 1])) for index, (row, _) in enumerate(checks))
+    return [item for row, old, new in pairs if old - new and (item := osv_row(row, old - new, new))]
+
+
+def osv_packages():
+    """Each summary row's map line, split into its source and the source's arguments."""
+    lines = (line.split(": ", 1) for line in OSV_PACKAGES.read_text().splitlines() if line and not line.startswith("#"))
+    return {row: source.split() for row, source in lines}
+
+
+def package(packages, modules, source):
+    """SOURCE's map line. A launcher Go module with no line is its own Go package."""
+    return ["Go", source, "{}"] if source in modules and source not in packages else packages[source]
+
+
+def security_fixes(rows):
+    """Each move that crosses a security fix, with its links, then one item per source that did not answer."""
+    packages, modules = osv_packages(), go_requirements()
+    checks = [(row, package(packages, modules, row[0])) for row in rows]
+    php = [row for row, line in checks if line == [PHP_NET]]
+    # A row whose old value is none added its source, so it fixed nothing.
+    osv = [(row, line) for row, line in checks if line[0] not in (PHP_NET, "none") and row[1] != "none"]
+    items, silent = [], []
+    for name, fixes, pending in ((PHP_NET, php_fixes, php), ("OSV.dev", osv_fixes, osv)):
+        try:
+            items += fixes(pending) if pending else []
+        # A remote answer nested past Python's recursion limit raises RecursionError from json.
+        except (OSError, ValueError, RecursionError, http.client.HTTPException):
+            silent.append(name)
+    return items + [(f"Security fixes unchecked: {name} did not answer", []) for name in silent]
+
+
+def html_item(text, links):
+    anchors = ", ".join(f'<a href="{escape(url)}">{escape(label)}</a>' for label, url in links)
+    return f"<li>{escape(text)}{': ' + anchors if anchors else ''}</li>\n"
+
+
+def markdown_text(text):
+    # GitHub renders the HTML and the Markdown a release body holds.
+    return re.sub(r"([\\`*_\[\]])", r"\\\1", escape(text))
+
+
+def markdown_item(text, links):
+    targets = ", ".join(f"[{markdown_text(label)}]({url})" for label, url in links)
+    return f"- {markdown_text(text)}{': ' + targets if targets else ''}\n"
+
+
+# Each item is a text and its links. The texts reached the commit body from php.net, the Go
+# proxy and other remote sources.
+def html_section(heading, items):
+    return f"<h3>{heading}</h3>\n<ul>\n{''.join(html_item(*item) for item in items)}</ul>\n" if items else ""
+
+
+def markdown_section(heading, items):
+    return f"## {heading}\n\n{''.join(markdown_item(*item) for item in items)}\n" if items else ""
+
+
+def sections(rows, section):
+    return section(UPGRADES, [(move(*row), []) for row in rows]) + section(FIXES, security_fixes(rows))
 
 
 def release_types(notes):
@@ -242,11 +389,11 @@ def check():
 def notes(tag, phar):
     changes = subprocess.run(["php", phar, "mrn", previous(git_tags(), tag), tag, "--format=html"],
                              check=True, capture_output=True, text=True).stdout
-    print(upgrades_html(upgraded(tag)) + credited(changes), end="")
+    print(sections(moved(tag), html_section) + credited(changes), end="")
 
 
 def upgrades(tag):
-    print(upgrades_markdown(upgraded(tag)), end="")
+    print(sections(moved(tag), markdown_section), end="")
 
 
 def entry(tag):
