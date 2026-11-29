@@ -5,8 +5,8 @@ engine leaves three jobs to the server:
 
 - It runs no Drupal cron.
 - It serves plain HTTP on any address other than loopback.
-- It reads no proxy settings for Drupal. The project's `settings.php` holds
-  them.
+- It reads no proxy settings for Drupal. The `settings.php` file of the project
+  contains them.
 
 The examples serve a project in `/srv/site` as the account `drupack`.
 
@@ -21,13 +21,14 @@ chown -R drupack: /srv/site
 
 On Alpine, `adduser -S -D -h /var/lib/drupack drupack` creates it.
 
-`drupack` unpacks its runtime into the account's cache, `~/.cache/drupack`. An
-account without a home sets `XDG_CACHE_HOME` and `XDG_DATA_HOME` to a folder it
-alone can read and write, for the service and for every `drupack` command.
+`drupack` unpacks its runtime into the cache of the account, `~/.cache/drupack`.
+For an account without a home, set `XDG_CACHE_HOME` and `XDG_DATA_HOME` to a
+folder that only that account can read and write. Do so for the service and
+for every `drupack` command.
 
 [Install `drupack`](../README.md#serve-a-drupal-project-you-already-have) in
 the project as that account. With the two Composer scripts, `composer install
---no-dev` leaves the release the lock names in `/srv/site/drupack`.
+--no-dev` leaves the release that the lock lists in `/srv/site/drupack`.
 
 ## systemd
 
@@ -54,14 +55,14 @@ ProtectHome=true
 WantedBy=multi-user.target
 ```
 
-- `--foreground` keeps the server as the unit's main process. Its lines reach
+- `--foreground` runs the server as the main process of the unit. Its lines reach
   the journal.
 - A stop sends SIGTERM. The server exits 0 within 10 seconds, so
   `TimeoutStopSec=15` never kills it.
-- systemd gives up on a unit that starts more than 5 times in 10 seconds. With
-  `RestartSec=3`, a server that fails at each start is retried without end.
-- `PrivateTmp=true` gives the server a `/tmp` of its own.
-- `ProtectSystem=full` makes `/usr`, `/boot` and `/etc` read-only for it.
+- systemd stops restarting a unit that starts more than 5 times in 10 seconds.
+  With `RestartSec=3`, a server that fails at each start is retried without end.
+- `PrivateTmp=true` sets up a separate `/tmp` for the server.
+- `ProtectSystem=full` mounts `/usr`, `/boot` and `/etc` read-only for it.
 - `ProtectHome=true` hides `/home`, `/root` and `/run/user` from it. Leave the
   line out for a project under `/home`.
 - `systemctl enable --now drupack` starts it, now and at each boot.
@@ -81,9 +82,10 @@ ExecStart=/srv/site/drupack drush cron
 PrivateTmp=true
 ```
 
-Drupal's cron deletes the temporary files a request left in `/tmp`.
-`JoinsNamespaceOf` and `PrivateTmp=true` give the cron run the server's `/tmp`.
-A `drupack drush` command typed in a shell reads the host's `/tmp`.
+Drupal's cron deletes the temporary files that a request left in `/tmp`.
+`JoinsNamespaceOf` and `PrivateTmp=true` share the `/tmp` of the server with
+the cron run. A `drupack drush` command that you type in a shell uses the `/tmp` of
+the host.
 
 `/etc/systemd/system/drupack-cron.timer`:
 
@@ -99,8 +101,8 @@ Persistent=true
 WantedBy=timers.target
 ```
 
-`systemctl enable --now drupack-cron.timer` starts the timer. Turn off Drupal's
-Automated Cron module, which runs cron inside a visitor's request.
+`systemctl enable --now drupack-cron.timer` starts the timer. Turn off Automated Cron,
+the Drupal module that runs cron inside a request of a visitor.
 
 ## Alpine and OpenRC
 
@@ -146,23 +148,24 @@ Cron runs from busybox `crond`. `/etc/crontabs/drupack`, owned by root, mode
 On many servers one account deploys the project and another serves it. Drupal
 writes configuration exports and uploaded files into the project as the service
 account. Under the usual umask, `022`, the deploy account cannot rewrite them,
-and the next deploy fails on a file it does not own.
+and the next deploy fails on a file that belongs to another account.
 
-Put both accounts in one group, make the project's files group-writable, and
-start the server with umask `002`. The engine keeps the umask it starts with.
+Put both accounts in one group, make the files of the project group-writable,
+and start the server with umask `002`. The engine uses the umask that it starts
+with.
 
 - systemd: `UMask=0002` in the `[Service]` section.
 - OpenRC: `start_stop_daemon_args="--umask 002"` in the service file.
 
 ## HTTPS through a proxy
 
-A proxy in front holds the certificate and forwards plain HTTP to `drupack`.
+A proxy in front has the certificate and forwards plain HTTP to `drupack`.
 
 ### A proxy on the same machine
 
 `drupack` listens on `127.0.0.1:3787`, as in the examples above. A loopback
-listener answers `localhost`, its own address and the Site host, and gives any
-other name status 421 with the reason. `--host` adds the public name, which the
+listener serves requests for `localhost`, its own address and the Site host. For
+any other name, it returns status 421 with the reason. `--host` adds the public name, which the
 proxy forwards as `Host`:
 
 ```
@@ -177,30 +180,32 @@ www.example.org {
 }
 ```
 
-`--host` takes one name. A site with several public names leaves it out, and
-its proxy sends the listener's address as `Host`. In Caddy that is `header_up
+`--host` takes one name. For a site with several public names, leave it out and
+have the proxy send the address of the listener as `Host`. In Caddy that is `header_up
 Host {upstream_hostport}` inside the `reverse_proxy` block.
 
-The start prints its URL with that name and the listener's port, over HTTP.
+The start prints its URL with that name and the port of the listener, over HTTP.
 `drupack export` uses the same address, so an export for the public site takes
 `--uri https://www.example.org`.
 
 ### A proxy on another machine
 
-`drupack` listens on the server's own address and trusts the proxy's:
+`drupack` listens on the own address of the server and takes the address of the
+proxy as its trusted proxy:
 
 ```
 /srv/site/drupack --foreground --listen 192.0.2.10:3787 --trusted-proxies 192.0.2.5
 ```
 
-Such a listener answers every name, so the proxy forwards `Host` unchanged.
-The port serves plain HTTP: let the firewall admit the proxy alone.
+Such a listener serves requests for every name, so the proxy forwards `Host`
+unchanged. The port serves plain HTTP, so allow only the proxy through the
+firewall.
 
 ### The project's settings
 
-`--trusted-proxies` puts the visitor's address in the access log. The server
+`--trusted-proxies` puts the address of the visitor in the access log. The server
 passes the list to PHP as `DRUPACK_RUNTIME_TRUSTED_PROXIES`, with commas between
-the entries. The project's `settings.php` gives it to Drupal:
+the entries. The `settings.php` file of the project passes it to Drupal:
 
 ```php
 use Symfony\Component\HttpFoundation\Request;
@@ -214,18 +219,18 @@ if ($proxies !== false) {
 $settings['trusted_host_patterns'] = ['^www\.example\.org$'];
 ```
 
-Drupal then reads the visitor's address and the `https` scheme from the proxy's
-headers. The host stays the request's `Host`, which `trusted_host_patterns`
-checks.
+Drupal then reads the address of the visitor and the `https` scheme from the
+headers of the proxy. The host stays the `Host` of the request, which
+`trusted_host_patterns` checks.
 
 ## Logs
 
-`--access-log=FILE` and `--error-log=FILE` write Caddy's request lines and
-PHP's errors to files, which roll at 100 MiB. The service account must be able
-to create them. [Logs](cli.md#logs) describes both options.
+`--access-log=FILE` and `--error-log=FILE` write the request lines of Caddy and
+the errors of PHP to files, which roll at 100 MiB. The service account must be
+able to create them. [Logs](cli.md#logs) describes both options.
 
 ## Deploying a new version
 
-`drupack` has no reload. After `composer install` changed the project or the
+`drupack` has no reload. After `composer install` has changed the project or the
 engine, restart the service: `systemctl restart drupack` or `rc-service drupack
 restart`. Requests that arrive during the restart fail.

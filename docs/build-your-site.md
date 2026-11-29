@@ -2,41 +2,42 @@
 
 Drupack builds an executable of any Drupal site from its Composer project, for
 Linux, macOS on Apple silicon and Windows. A Linux build runs `drupack-build` inside the engine's
-job image, `ghcr.io/tresbientech/drupack-build:VERSION`. The image carries the
-engine, PHP, Composer, Go, Python and all four Linux runtimes, and needs no
+job image, `ghcr.io/tresbientech/drupack-build:VERSION`. The image contains the
+engine, PHP, Composer, Go, Python and all four Linux runtimes. It needs no
 Docker daemon.
 
 Packaged sites are experimental. A minor release may change the build,
-`drupack.yml`, the reusable workflow, a site's commands and Site data, and its
-release notes name each change. A patch release changes none of them.
+`drupack.yml`, the reusable workflow, a site's commands and Site data. Each
+change appears in the release notes. A patch release changes none of them.
 
 The site repository can be private. The examples use a site named `acme`.
 
-## What the site repository holds
+## What the site repository contains
 
 - `composer.json` and `composer.lock`, the site's Composer project. Its
-  `extra.drupal-scaffold.locations.web-root` names the docroot, such as `web/`
-  or `docroot/`, and the build refuses a project that leaves it unset. The
-  build refuses a lock without `drupal/core` and `drush/drush`, whose releases
-  `--version` names.
-- `drupack.yml`, the site contract. It holds what packing alone needs. A key
-  the engine's start reads too, such as the Mercure hub, sits in
+  `extra.drupal-scaffold.locations.web-root` contains the docroot, such as
+  `web/` or `docroot/`. The build exits with an error on a project that leaves
+  it unset. The build also exits with an error on a lock without `drupal/core`
+  and `drush/drush`. `--version` prints the releases of both.
+- `drupack.yml`, the site contract. It contains what packing alone needs. A key
+  that the engine's start reads too, such as the Mercure hub, is in
   `composer.json` under `extra.drupack`.
 - `.drupack/route.caddy`, optional Caddy rules of the site's own, which
-  [a later section](#a-sites-own-caddy-rules) describes.
+  are described in [a later section](#a-sites-own-caddy-rules).
 - `.drupack/mercure.caddy`, optional directives for the site's Mercure hub,
-  which [Hub settings of your own](#hub-settings-of-your-own) describes.
-- `tests/`, optional conformance cases the suite runs after the engine's own.
+  which are described in [Hub settings of your own](#hub-settings-of-your-own).
+- `tests/`, optional conformance cases that the suite runs after the engine's own.
 
 [drupacked-demo](https://github.com/tresbientech/drupacked-demo) is a complete site repository.
 
-The build copies into the executable every file git tracks or would track,
+The build copies into the executable every file that git tracks or would track,
 except its own output and work directories. A site outside any git checkout
-is copied whole. In a checkout git cannot read, the build stops with git's
-error. A link is copied as the file or directory it names when that lies inside
-the site. A link that points elsewhere is left out, and the build log names it.
+is copied whole. In a checkout that git cannot read, the build stops with the
+error of git. A link is copied as the file or directory that it points to when
+the target is inside the site. A link that points elsewhere is left out, and
+the build writes the link to its log.
 
-The build stops when the copied files hold a credential, and names every one:
+The build stops when a copied file contains a credential. It prints every such file:
 
 - `auth.json`, `secrets.json`, and any name ending in `credentials.json`
 - `.env`, any name starting or ending with `.env`, apart from the templates
@@ -48,8 +49,8 @@ The build stops when the copied files hold a credential, and names every one:
   `.claude/settings.local.json` and `.vscode/sftp.json`
 - a `.key` or `.pem` file holding a private key
 
-Add each to `.gitignore`, or delete it. The top-level `vendor/` is not checked,
-since the build installs it from `composer.lock`.
+Add each to `.gitignore`, or delete it. The `vendor/` directory at the top level is not checked,
+because the build installs it from `composer.lock`.
 
 `drupack.yml` fields:
 
@@ -66,28 +67,29 @@ platforms: [linux-amd64]   # targets: linux-amd64, linux-arm64,
 libc: both                 # Linux files, one per C library: both, glibc or musl
 extensions: [gmp]          # PHP extensions the site adds to the engine's
 writable: [recipes]        # directories the site writes at runtime
-node: true                 # the Node release the site carries, none by default
+node: true                 # the Node release in the site, none by default
 ```
 
-`settings` names a PHP file in the site. The build stops when the file is
-absent or git ignores it.
+The value of `settings` is the name of a PHP file in the site. The build stops
+when the file is absent or git ignores it.
 
 `platforms` defaults to `[linux-amd64]` and `libc` to `both`. `both` packs two
 files per platform: `acme-linux-amd64` with a glibc runtime and
-`acme-linux-amd64-musl` with a musl one. The release's install script picks
-the one for the host. The
-`drupack-build` flags `--platform` and `--libc` override the file, and so do
-the GitHub workflow's inputs.
+`acme-linux-amd64-musl` with a musl one. The install script of the release installs
+the one that matches the host. The
+`drupack-build` flags `--platform` and `--libc` override the file. The inputs of
+the GitHub workflow override it too.
 
 `macos-arm64` and `windows-amd64` build in the GitHub workflow
-alone. `drupack-build`, the Gitea and GitLab examples and a local build refuse
-them and name that workflow. A site that adds PHP extensions cannot list them:
-the build stops and names the extensions and the targets. The section on the
-GitHub workflow shows how the native targets build.
+alone. `drupack-build`, the Gitea and GitLab examples and a local build exit
+with an error on them. The error text contains the name of that workflow. A
+site that adds PHP extensions cannot list them. The build stops and prints the
+extensions and the targets. See the section on the GitHub workflow for how the
+native targets build.
 
-`writable` lists directories relative to the project root, such as
+`writable` is a list of directories relative to the project root, such as
 `web/themes/custom`. Each is a clean relative path with no `..` segment, and no two
-overlap. The section on directories a site writes gives what a start does
+overlap. See the section on directories that a site writes for what a start does
 with them.
 
 A build writes `acme-linux-amd64`, `acme-linux-amd64-musl` and `site.json` to
@@ -96,16 +98,16 @@ its output directory. The conformance suite runs on the glibc file.
 ## A site without a recipe
 
 A site that leaves `recipe` out builds no seed. Its executable serves a MySQL
-or PostgreSQL database that already holds the site:
+or PostgreSQL database that already contains the site:
 
 ```sh
 ./acme-linux-amd64 --database mysql --db-host 127.0.0.1 --db-port 3306 \
     --db-name acme --db-user acme --db-password PASSWORD
 ```
 
-The first start keeps that site, enables nothing and keeps its administrator
-account. A SQLite start refuses, and so does a start on a database that holds
-no site.
+The first start leaves that site unchanged, enables nothing and leaves its
+administrator account unchanged. A SQLite start exits with an error, and so
+does a start on a database that contains no site.
 
 ## An existing site on DDEV
 
@@ -113,16 +115,16 @@ A site that runs on DDEV can serve its DDEV database and files from an
 executable. The two share the database as peers: both run cron, and a cache
 clear on one side empties the other's caches.
 
-1. Pin the port DDEV publishes the database on, in `.ddev/config.local.yaml`,
+1. Pin the port that DDEV publishes the database on, in `.ddev/config.local.yaml`,
    then run `ddev restart`:
 
    ```yaml
    host_db_port: "33306"
    ```
 
-2. Write a `drupack.yml` with no `recipe`. List the extensions the build
+2. Write a `drupack.yml` with no `recipe`. List the extensions that the build
    reports as missing in `extensions`. Keep the file out of commits with
-   `.git/info/exclude` when the site's repository should not hold it.
+   `.git/info/exclude` when the site's repository should not contain it.
 3. Compile the runtimes when the site adds extensions, then build, as the
    section on PHP extensions shows.
 4. Link Site data's `files` to DDEV's files directory before the first start:
@@ -139,31 +141,31 @@ clear on one side empties the other's caches.
        --db-port 33306 --db-name db --db-user db --db-password db
    ```
 
-The files directory holds what the database names, such as Site Studio's
-compiled templates and styles, so both sides serve the same pages. Later
-starts need only `--data-dir`.
+The files directory has the files that the database refers to, such as Site
+Studio's compiled templates and styles. Because of this, both sides serve the
+same pages. Later starts need only `--data-dir`.
 
 ## PHP extensions a site adds
 
-`runtime/extensions/php-extensions.txt` names the extensions every runtime carries. A site
-that needs another one lists it in `extensions`. The build stops when the lock
-declares an extension that neither list names, and names the packages behind
-it.
+`runtime/extensions/php-extensions.txt` is the list of the extensions that every
+runtime contains. A site that needs another one lists it in `extensions`. The
+build stops when the lock declares an extension that neither list contains. The
+build prints the packages behind it.
 
-The published runtimes carry the engine list alone, so a site with additions
-builds Linux targets only, and compiles its own runtimes on a Docker host from
+The published runtimes contain the engine list alone. A site with additions
+builds Linux targets only. It compiles its own runtimes on a Docker host from
 an engine checkout:
 
 ```sh
 bash build/pack/site-runtimes.sh ../acme runtimes
 ```
 
-The script compiles the targets `drupack.yml` names, for this host's
+The script compiles the targets in `drupack.yml`, for this host's
 architecture only. The first run builds one builder image per C library, which
-takes 18 to 25 minutes each, and a rerun with the same list reuses it. The build
-then takes the runtimes directory. The compile downloads each library's current
-release and prints each file that differs from the engine checkout's
-`runtime/builder/library-versions.txt`, without stopping.
+takes 18 to 25 minutes each. A rerun with the same list reuses it. The build
+then takes the runtimes directory. The compile downloads the current release of
+each library. It prints each file that differs from
+`runtime/builder/library-versions.txt` in the engine checkout, without stopping.
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/site" -v "$PWD/../runtimes:/runtimes" \
@@ -171,7 +173,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/site" -v "$PWD/../runtimes:
     drupack-build --site . --runtimes /runtimes --output dist
 ```
 
-A CI host with no Docker daemon, such as a drupal.org GitLab runner, cannot
+A CI host with no Docker daemon, such as a GitLab runner on drupal.org, cannot
 compile these runtimes.
 
 ## Directories a site writes
@@ -183,48 +185,48 @@ theme, lists the directories in `writable`:
 writable: [web/themes/custom, recipes]
 ```
 
-Each Site data directory then gets its own copy of the application, in `app`.
+Each directory of Site data then has its own copy of the application, in `app`.
 The first start lays it, about the size of the unpacked application, and
 creates each listed directory. Drupal, Drush and the web server all read that
 copy, so a theme written there is found and served.
 
 A newer release lays its application beside the old copy. It copies each entry
 of a listed directory that it does not ship itself, then replaces the old
-copy. An entry the release ships takes the release's version. A write outside
+copy. An entry that the release ships takes the version of the release. A write outside
 the listed directories is lost.
 
-`drush` runs with the environment it was started in, so a command finds the tools
-on the reader's `PATH`. A site that carries Node puts its release first there.
+`drush` runs with the environment that it was started in, so a command uses the tools
+on the reader's `PATH`. A site that contains Node puts its release first there.
 
 ## A site that runs Node
 
-A site whose Drush commands run Node programs names a release in `node`:
+Set `node` to a release when the Drush commands of a site run Node programs:
 
 - `node: true` takes the newest LTS release when the site is built.
 - `node: 24` takes the newest 24.x release.
 - `node: 24.21.0` takes that release.
 
-Absent or `false` means no Node. The build refuses any other value and names
-the accepted forms.
+With `node` absent or `false`, the site has no Node. The build exits with an
+error on any other value and prints the accepted forms.
 
 The build reads nodejs.org's release index and prints the exact version. It
 writes that version to `site.json` as `node`. A version with no build for one
-of the targets stops the build and names the target.
+of the targets stops the build and prints the target.
 
 The build checks the signature on the release's `SHASUMS256.txt` against
-Node's release keys, which Drupack keeps. It then checks each archive's
+Node's release keys, which Drupack contains. It then checks each archive's
 SHA-256. Any failure stops the build.
 
-Each glibc Linux, macOS and Windows file carries the release. A musl file
-carries none. The site's server and `drush` find the release first on `PATH`.
+Each glibc Linux, macOS and Windows file contains the release. A musl file
+contains none. The site's server and `drush` find the release first on `PATH`.
 A reader runs it as `SITE node`, `SITE npm` and `SITE npx`, which
-[the CLI reference](cli.md) describes.
+are described in [the CLI reference](cli.md).
 
 ## A site that pushes live updates
 
-`extra.drupack.mercure` in the site's `composer.json` serves a
+`extra.drupack.mercure` in the site's `composer.json` turns on a
 [Mercure](https://mercure.rocks/) hub at `/.well-known/mercure` on the site's
-own port. Absent or `false` serves none. The engine executable reads the same
+own port. With the key absent or `false`, the site serves no hub. The engine executable reads the same
 key, so a project serves the hub in development and once packed.
 
 ```json
@@ -234,29 +236,29 @@ key, so a project serves the hub in development and once packed.
 Composer hashes `extra` into the lock, so run `composer update --lock` after
 the change.
 
-Each Site data, or each project folder the engine serves, gets its own
+Each Site data, or each project folder that the engine serves, has its own
 publisher and subscriber secrets. The site's PHP
 reads the hub's address and both secrets from three variables, which
-[the CLI reference](cli.md#mercure-hub) lists. Map them to the module you use
-in the site's `settings` file.
+are listed in [the CLI reference](cli.md#mercure-hub). Map them to the module that you use
+in the `settings` file of the site.
 
 PHP in a request publishes with FrankenPHP's `mercure_publish()`, which needs
 no token. Drush commands and cron post to the hub with a token signed by the
 publisher secret. A browser subscribes with a token signed by the subscriber
-secret, which the site hands out in the `mercure_access_token` cookie. An
-`EventSource` sends cookies and no `Authorization` header. The hub refuses a
-subscriber without a token. On a site served over [HTTPS](cli.md#https), set the
+secret, which the site sends in the `mercure_access_token` cookie. An
+`EventSource` sends cookies and no `Authorization` header. The hub does not
+accept a subscriber without a token. On a site served over [HTTPS](cli.md#https), set the
 cookie with `Secure`. Drush and cron verify the site's own certificate through
-the bundle the start writes, so they publish over HTTPS too.
+the bundle that the start writes, so they publish over HTTPS too.
 
-The hub speaks Mercure protocol 1.0. Each token is an HS256 access token with:
+The hub uses Mercure protocol 1.0. Each token is an access token signed with HS256, with:
 
 - the header `typ: at+jwt`
 - `iss` and `aud` both set to `DRUPACK_MERCURE_URL`
 - an `exp`
 - an `authorization_details` claim that grants the topics
 
-symfony/mercure 0.9 and later mints this shape by default. A subscriber names
+symfony/mercure 0.9 and later creates this shape by default. A subscriber lists
 its topics with `?match=`.
 
 ### Who is subscribed
@@ -267,24 +269,24 @@ collaboration screen can list who else has a page open:
 
 - Each stream that opens or closes sends a private event on
   `/.well-known/mercure/subscriptions/{match_type}/{match}/{subscriber}`.
-- `GET /.well-known/mercure/subscriptions` lists the open streams.
+- `GET /.well-known/mercure/subscriptions` returns the list of open streams.
 
-A token reads the events with a `subscribe` grant on the URL pattern
-`/.well-known/mercure/subscriptions/:match_type/:match/:subscriber`, with
+A token reads the events with a `subscribe` grant on the pattern
+`/.well-known/mercure/subscriptions/:match_type/:match/:subscriber` for URLs, with
 `match_type` set to `urlpattern`. The list takes an exact grant on
 `/.well-known/mercure/subscriptions`, and a token without it gets 403. A
-`payload` in a subscriber's grant rides in its events, so peers see a name
+`payload` in a subscriber's grant is included in its events, so peers see a name
 without a request to Drupal.
 
 These events count toward the hub's last 1000 updates. A tab adds one when it
-opens and one when it closes, for each topic it matches.
+opens and one when it closes, for each topic that it matches.
 
 ### Hub settings of your own
 
-A `mercure.caddy` in the `.drupack` folder, beside `composer.json`, holds
+A `mercure.caddy` in the `.drupack` folder, beside `composer.json`, contains
 [Mercure directives](https://mercure.rocks/docs/deployment/configuration) for the hub. The
-engine executable reads it from the folder it serves, and a packaged site
-reads the copy its build packed. A change takes a restart.
+engine executable reads it from the folder that it serves, and a packaged site
+reads the copy that its build packed. A change takes a restart.
 
 ```caddyfile
 anonymous
@@ -292,51 +294,51 @@ debugger
 write_timeout 0s
 ```
 
-- `anonymous` lets a subscriber with no token receive public updates, which a
+- `anonymous` allows a subscriber with no token to receive public updates, which a
   page from Drupal's page cache needs.
 - `debugger` serves a UI at `/.well-known/mercure/debug/` that takes a token
-  you paste.
-- `write_timeout 0s` keeps a stream open past the default 10 minutes.
+  that you paste.
+- `write_timeout 0s` leaves a stream open past the default 10 minutes.
 
 Drupack's own address, cookie name, secrets and history file stay in force
-over the file. An `issuer` block of yours joins Drupack's. A start refuses the
-file in a project that leaves `extra.drupack.mercure` off.
+over the file. An `issuer` block of yours joins Drupack's. A start exits
+with an error on the file in a project that leaves `extra.drupack.mercure` off.
 
-Drupack checks no directive in the file. `playground` hands every visitor an
-all-access token, so keep it out of a site you ship.
+Drupack checks no directive in the file. `playground` issues every visitor an
+all-access token, so keep it out of a site that you ship.
 
 ## A static site
 
-`extra.drupack.static` in the site's `composer.json` serves the site's Tome
+`extra.drupack.static` in the site's `composer.json` makes the site serve its Tome
 export on a second port and adds the `export` word:
 
 ```json
 {"extra": {"drupack": {"static": {"dynamic": ["/search*"]}}}}
 ```
 
-`dynamic` lists the Caddy path patterns the static port hands to Drupal. Each
-opens with `/` and holds no whitespace, control character, double quote or
-brace. An empty object serves files alone.
+`dynamic` is the list of the patterns of paths for Caddy that the static port passes
+to Drupal. Each pattern opens with `/` and contains no whitespace, control character,
+double quote or brace. An empty object serves files alone.
 
 The site requires `drupal/tome` and enables `tome_static`, through its recipe
 or its configuration. A lock without `drupal/tome` stops the build.
 
 `SITE export` writes the export; [the CLI reference](cli.md#static-site) has
-the words and the listener. Tome writes the files the rendered pages
-reference, so a file the browser fetches on its own, such as a client-side
-search index, needs a copy step after the export. Tome rewrites the pages
+the words and the listener. Tome writes the files that the rendered pages
+reference, so a file that the browser fetches on its own, such as a search index
+on the client side, needs a copy step after the export. Tome rewrites the pages
 whose cache tags changed since the last export; `drush cr` before `export`
 rewrites every page.
 
 ## A site's own Caddy rules
 
-A `route.caddy` in the `.drupack` folder, beside `composer.json`, holds
+A `route.caddy` in the `.drupack` folder, beside `composer.json`, contains
 Caddyfile directives of your own. The engine executable reads it from the
-folder it serves, and a packaged site reads the copy its build packed. A start
+folder that it serves, and a packaged site reads the copy that its build packed. A start
 reads the file once, so a change takes a restart.
 
 A start stops when `drupack.caddy` or `drupack.mercure.caddy` sits beside
-`composer.json`, and names the file's place in `.drupack/`.
+`composer.json`, and prints the place in `.drupack/` for the file.
 
 ```caddyfile
 header /reports/* X-Robots-Tag noindex
@@ -346,27 +348,27 @@ respond /status "ok" 200
 
 The snippet runs inside the request route after Drupack's own guards, which
 reproduce Drupal's `.htaccess` family, and before Drupal. It adds headers,
-redirects, rewrites, refusals and proxies. A rule on a path the guards refuse,
-such as `settings.php` or a PHP file below the docroot root, is dead text,
-since the guard answers first. A rewrite the snippet makes is not checked
-again. The guards also refuse every path under `/.drupack/`.
+redirects, rewrites, refusals and proxies. A rule on a path that the guards block
+is dead text, because the guard answers first. Examples are `settings.php` and a
+PHP file below the docroot root. A rewrite that the snippet makes is not checked
+again. The guards also block every path under `/.drupack/`.
 
 A `mercure` block in this file fails the start, or under a `name` splits the
 hub from `mercure_publish()`. Hub directives go in
 [`.drupack/mercure.caddy`](#hub-settings-of-your-own).
 
-A header Drupal also sends, such as `X-Frame-Options`, needs Caddy's `defer`
-block, or the response carries both values. A matcher name Drupack's own rules
-define, such as `@staticFile`, fails the start with Caddy's message; pick
-another.
+A header that Drupal also sends, such as `X-Frame-Options`, needs Caddy's `defer`
+block. Otherwise the response contains both values. A matcher name that Drupack's own rules
+define, such as `@staticFile`, fails the start with Caddy's message. Pick
+another name.
 
-A snippet the Caddyfile adapter rejects stops the start. The output carries
-Caddy's error, then a line naming the snippet's path.
+A snippet that the Caddyfile adapter rejects stops the start. The output contains
+the error of Caddy, then a line with the path of the snippet.
 
 ## A site's own Site host
 
 A loopback start serves the site on `NAME.drupack.site`, which
-[the CLI reference](cli.md#site-hosts) describes. `extra.drupack.subdomain`
+is described in [the CLI reference](cli.md#site-hosts). `extra.drupack.subdomain`
 in the site's `composer.json` replaces `NAME` with one DNS label of your
 choice. The engine executable reads the same key.
 
@@ -374,12 +376,12 @@ choice. The engine executable reads the same key.
 {"extra": {"drupack": {"subdomain": "demo"}}}
 ```
 
-A value that is not one DNS label (`a-z`, `0-9` and `-`, 1 to 63 characters,
-no dash at either end) stops the build and an engine start.
+A value that is not one DNS label stops the build and an engine start. A DNS
+label has `a-z`, `0-9` and `-`, 1 to 63 characters, and no dash at either end.
 
 ## Private Composer packages
 
-`composer install` reads the `COMPOSER_AUTH` environment variable. It holds the
+`composer install` reads the environment variable `COMPOSER_AUTH`. The variable contains the
 content of an `auth.json`:
 
 ```json
@@ -418,14 +420,14 @@ Each target in `platforms` builds and runs the conformance suite, with the
 site's tests, in a job of its own. Windows on Arm runs the `windows-amd64`
 executable under emulation, and a failure there blocks the release too.
 
-The Linux build runs in a container that mounts the repository checkout
-read-only.
+The Linux build runs in a container that mounts the checkout of the repository
+as read-only.
 Composer runs on a copy in the build's work folder. A site test that writes a
 file beside itself fails there, so it writes to a temporary folder.
 
 A caller pinned to a tag packs the runtimes of that tag. A caller pinned to a
 branch or a commit sets `runtime-release` to the engine release whose runtimes
-it packs. Without it, the workflow refuses the macOS and Windows targets before
+it packs. Without it, the workflow exits with an error on the macOS and Windows targets before
 it builds:
 
 ```yaml
@@ -440,30 +442,30 @@ Inputs:
   calling run's when unset.
 - `site`: the site's directory, `.` by default.
 - `platforms`: comma-separated targets, `drupack.yml`'s `platforms` when unset.
-  It overrides the native targets too, so one run can build a subset.
+  It overrides the native targets too, so that one run can build a subset.
 - `libc`: `both`, `glibc` or `musl`, `drupack.yml`'s `libc` when unset.
 - `runtime-release`: the engine release whose macOS and Windows runtime files
   the native targets pack. A tag pin uses its own tag.
 - `run-runtimes`: the engine's own release run sets it, to pack the macOS and
-  Windows targets from the runtimes it built. A site leaves it unset.
-- `suite`: the cases each executable runs after its build. `full`, the default, runs
+  Windows targets from the runtimes that it built. A site leaves it unset.
+- `suite`: the cases that each executable runs after its build. `full`, the default, runs
   every case; `smoke` runs the start cases.
 - `publish`: on a tag run, create a release.
 
 Every run uploads the executables as the `executables` artifact. With `publish`,
-a tag run creates a release in the site repository. It holds:
+a tag run creates a release in the site repository. The release has:
 
 - each executable as `NAME-VERSION-TARGET`
 - `install-NAME.sh`, which installs the build for the reader's system into the
   current directory, and `install-NAME.ps1` when the site has a Windows build
 - `checksums.txt` and `release.json`
-- `sbom.cdx.json`, a CycloneDX SBOM, and build provenance. The SBOM lists the
-  site's Composer packages, Node and the launcher's Go modules. It also lists
-  each runtime's FrankenPHP, PHP, Caddy and SQLite releases, its PHP extensions
-  and its C libraries, such as OpenSSL, curl and libavif. A Linux or macOS
-  runtime lists the libraries it links that record a version. A Windows runtime
-  lists the ones PHP names. A `drupack:target` property on each of these names
-  the targets that ship it.
+- `sbom.cdx.json`, a CycloneDX SBOM, and build provenance. The SBOM has the
+  site's Composer packages, Node and the launcher's Go modules. It also has
+  the FrankenPHP, PHP, Caddy and SQLite releases of each runtime. It has the PHP extensions
+  and the C libraries of each runtime, such as OpenSSL, curl and libavif. For a Linux or macOS
+  runtime, it has the libraries that the runtime links and that record a version. For a Windows runtime,
+  it has the ones that PHP lists. Each of these entries has a `drupack:target` property
+  with the targets that ship it.
 
 A reader installs the latest release with one line:
 
@@ -481,8 +483,8 @@ A build without `publish` needs `contents: read` and `id-token: write` only.
 
 ## Gitea
 
-Gitea Actions gives a job no OIDC token, so a Gitea site runs `drupack-build`
-in a job of its own. The image line names the engine version.
+Gitea Actions provides no OIDC token to a job, so a Gitea site runs `drupack-build`
+in a job of its own. The image line contains the engine version.
 
 `.gitea/workflows/build.yml`:
 
@@ -539,14 +541,14 @@ jobs:
 
 Notes on the job:
 
-- The runner must start job containers, which the default `act_runner`
-  configuration does. `act_runner` starts JavaScript actions with the image's
-  own `node`, which the job image carries.
-- A container job runs steps with `sh` unless `shell: bash` says otherwise.
+- The runner must start job containers, which the default configuration of
+  `act_runner` does. `act_runner` starts JavaScript actions with the image's
+  own `node`, which the job image contains.
+- A container job runs steps with `sh` unless `shell: bash` is set.
 - The job uploads with `upload-artifact@v3`, which Gitea's artifact storage accepts.
 - The checkout belongs to another user than the container's root, and git
-  refuses to list its files until `safe.directory` names it.
-- The release step uses the job's automatic `GITEA_TOKEN`. A release holds the
+  cannot list its files until `safe.directory` includes the checkout.
+- The release step uses the job's automatic `GITEA_TOKEN`. A release has the
   executables and `checksums.txt`, with no SBOM or provenance.
 
 Tested on Gitea 1.27.
@@ -555,7 +557,7 @@ Tested on Gitea 1.27.
 
 A project on git.drupalcode.org, or any GitLab project, includes the engine's
 template from the `project/drupack` repository at an engine tag. `version` repeats
-that tag, since GitLab does not tell an included file its ref.
+that tag, because GitLab does not pass its ref to an included file.
 
 `.gitlab-ci.yml`:
 
@@ -578,7 +580,7 @@ Inputs:
   the project's package registry, and create a release linking them.
 
 The `drupack-build` job runs the build in the job image, with MySQL and
-PostgreSQL services for the server-database cases. It keeps `.drupack/dist/`
+PostgreSQL services for the cases that use a database server. It saves `.drupack/dist/`
 and the suite's results as job artifacts.
 
 ## Any other CI
@@ -592,7 +594,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/site" -w /site -e COMPOSER_
 ```
 
 A CI that runs jobs in a container image uses the image and runs the
-`drupack-build` line alone. `drupack-build -help` lists every option.
+`drupack-build` line alone. `drupack-build -help` prints every option.
 
 The build runs the conformance suite on the executable for its own platform. The
 cases that need a Docker daemon skip inside the job image.
@@ -603,11 +605,11 @@ A site repository pins three things:
 
 - the engine version, in its workflow
 - its Composer packages, in `composer.json` and `composer.lock`
-- its Node release, when `drupack.yml` names an exact version
+- its Node release, when `drupack.yml` sets an exact version
 
 [Renovate](https://docs.renovatebot.com/) bumps all three. It opens a pull
 request per bump and pushes no tag, so a release stays a tag push. On GitHub
-the Mend Renovate app runs it. A Gitea site
+the app called Mend Renovate runs it. A Gitea site
 [runs it self-hosted](https://docs.renovatebot.com/getting-started/running/).
 
 `renovate.json`, at the repository root:
@@ -637,12 +639,12 @@ the Mend Renovate app runs it. A Gitea site
 The custom manager matches an exact Node version. `node: true` and a major line
 such as `node: 24` match nothing.
 
-The package rule orders Drupack's tags as Composer does, where `rc10` follows
+The package rule orders the tags of Drupack as Composer does. Under that order, `rc10` follows
 `rc9`. Semver ordering places `rc10` before `rc9`.
 
 Two kinds of pin need more:
 
-- A branch commit pin such as `2.0.x-dev#b55538e` is left alone. It moves by
+- A pin to a commit on a branch, such as `2.0.x-dev#b55538e`, is left alone. It moves by
   hand.
 - A package held below a version takes a rule of its own in `packageRules`:
 

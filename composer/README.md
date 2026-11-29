@@ -1,6 +1,6 @@
 # Drupack
 
-Drupack serves a Drupal project you already have from one executable. The executable carries PHP, FrankenPHP and Caddy. It uses the project's own settings, database and Drush.
+Drupack serves a Drupal project that you already have from one executable. The executable contains PHP, FrankenPHP and Caddy. It uses the project's own settings, database and Drush.
 
 This package installs the `drupack` executable into a Composer project.
 
@@ -11,7 +11,7 @@ composer require 'drupal/drupack:^1.0@RC'
 ./drupack
 ```
 
-The package is a Composer plugin. Composer asks once whether to trust it, and `y` writes `allow-plugins.drupal/drupack` into `composer.json`. A run without a terminal, such as a deploy, needs that entry committed first:
+The package is a Composer plugin. Composer prompts once to ask whether to trust it, and `y` adds `allow-plugins.drupal/drupack` to `composer.json`. A run without a terminal, such as a deploy, needs that entry to be committed first:
 
 ```sh
 composer config allow-plugins.drupal/drupack true
@@ -21,29 +21,29 @@ The plugin runs `vendor/bin/drupack-install` after every `composer install` and 
 
 `drupack-install` downloads the `drupack` release matching the package's version into the project root, and checks its SHA-256. It adds `/drupack` to the project's `.gitignore`, and creates that file in a git project without one. On Windows the executable is `drupack.exe`.
 
-Composer runs no plugin under `--no-plugins`, and no install or update event under `--no-scripts`. A project installed either way runs `vendor/bin/drupack-install` by hand. A dev branch of the package names no release, so `drupack-install` refuses it.
+Composer runs no plugin under `--no-plugins`, and no install or update event under `--no-scripts`. A project installed either way runs `vendor/bin/drupack-install` by hand. A dev branch of the package has no release, so `drupack-install` exits with an error.
 
 ## Serve the project
 
-`./drupack` serves the project in the working directory, or in the directory you name after it. It refuses a folder without Drupal core. It reads the docroot from the scaffold web root in `composer.json`, `web` by default.
+`./drupack` serves the project in the working directory, or in the directory that you pass after it. It exits with an error for a folder without Drupal core. It reads the docroot from the web root of the scaffold in `composer.json`, `web` by default.
 
-The start prints a one-time login link through the project's Drush. It returns the prompt once the project answers on `http://127.0.0.1:3787`, and keeps serving in the background. A project without Drush serves with no link.
+The start prints a login link for one use through the Drush of the project. It returns the prompt once the project serves requests on `http://127.0.0.1:3787`, and continues to serve in the background. A project without Drush serves with no link.
 
-- `./drupack stop` ends it.
+- `./drupack stop` stops it.
 - `--foreground` serves in the terminal instead.
 - `--listen IP:PORT` picks another address.
-- `--version` names the release and the FrankenPHP, PHP, Caddy and SQLite it carries.
+- `--version` prints the release and the versions of FrankenPHP, PHP, Caddy and SQLite that it contains.
 
-The project's own `settings.php` names the database, the files paths and the hash salt. Drupack writes nothing into the project. For a DDEV project, point `settings.local.php` at the database's published port on `127.0.0.1`.
+The `settings.php` file of the project sets the database, the paths of the files and the hash salt. Drupack writes nothing into the project. For a DDEV project, point `settings.local.php` at the database's published port on `127.0.0.1`.
 
 ## Drush and PHP
 
-- `./drupack drush COMMAND` runs the project's own Drush on the bundled PHP, from any directory inside the project.
-- `./drupack dr COMMAND` runs Drupal core's command line the same way, on Drupal 11.4 and later.
-- `./drupack composer COMMAND` runs the Composer `drupack` carries, on the bundled PHP, in the project root.
+- `./drupack drush COMMAND` runs the Drush of the project on the bundled PHP, from any directory inside the project.
+- `./drupack dr COMMAND` runs the command line of Drupal core the same way, on Drupal 11.4 and later.
+- `./drupack composer COMMAND` runs the Composer that `drupack` contains, on the bundled PHP, in the project root.
 - `./drupack php SCRIPT [ARGUMENTS]` and `./drupack php -r CODE` run the bundled PHP.
 
-A project whose `composer.lock` needs a PHP extension the bundled PHP lacks is refused. The message names the extension and the packages that need it.
+`drupack` exits with an error for a project with a `composer.lock` that requires a PHP extension which the bundled PHP lacks. The message lists the extension and the packages that need it.
 
 ## Linux builds
 
@@ -61,7 +61,7 @@ The first start of a version unpacks PHP and Caddy into a cache directory. Later
 - macOS: `~/Library/Caches/drupack/runtime`
 - Windows: `%LOCALAPPDATA%\drupack\runtime`
 
-`DRUPACK_CACHE_DIR` moves the cache. `DRUPACK_CA_FILE` names a CA bundle for PHP's HTTPS requests, such as one holding a re-signing proxy's root certificate.
+`DRUPACK_CACHE_DIR` moves the cache. `DRUPACK_CA_FILE` sets a CA bundle for the HTTPS requests of PHP, such as one that contains the root certificate of a re-signing proxy.
 
 ## More
 
