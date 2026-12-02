@@ -89,14 +89,14 @@ jobs:
           answers=$(python3 build/release/upstream.py --probe)
           echo "answers=$answers" >>"$GITHUB_OUTPUT"
 
-  # Candidates build one at a time. A run that waits for approval has left the group,
-  # so it blocks no later run, and a later pending job replaces an earlier one.
+  # Candidates build one at a time, and pending jobs wait in order. A run that waits for
+  # approval has left the group, so it blocks no later run.
   upstream:
     needs: libraries
     runs-on: ubuntu-latest
     concurrency:
       group: upstream
-      cancel-in-progress: false
+      queue: max
     # A release.yml run takes one hour, and a failed one runs its failed jobs again.
     timeout-minutes: 180
     # The job's token pushes the candidate branch, which needs no workflow of its own,

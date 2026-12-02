@@ -146,6 +146,10 @@ def release_key(version):
     return (int(major), int(minor), int(patch), STABILITY[stability and stability.lower()], int(number or 0))
 
 
+def highest(tags):
+    return max(tags, key=release_key)
+
+
 class Summary:
     def __init__(self):
         self.rows = []

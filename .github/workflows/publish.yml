@@ -75,6 +75,13 @@ jobs:
           docker buildx imagetools create --tag "ghcr.io/$GITHUB_REPOSITORY-build:$VERSION" \
             "ghcr.io/$GITHUB_REPOSITORY-build:sha-$GITHUB_SHA"
 
+      # The pins the tag's upstream run moved open the notes. A tag with none gives an
+      # empty file, and gh then sends the generated notes alone. The notes read php.net
+      # and OSV.dev, so this step has no secret.
+      - name: Write the upgrades in the notes
+        if: github.event_name == 'push'
+        run: python3 build/release/release-node.py upgrades "$VERSION" >"$RUNNER_TEMP/upgrades.md"
+
       # GitHub refuses github.token a release whose commit differs from main in
       # .github/workflows, which happens once main moves during a tag run.
       - name: Publish the GitHub Release
@@ -82,9 +89,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
         run: |
-          # The pins the tag's upstream run moved open the notes. A tag with none gives an
-          # empty file, and gh then sends the generated notes alone.
-          python3 build/release/release-node.py upgrades "$VERSION" >"$RUNNER_TEMP/upgrades.md"
           gh release create "$VERSION" release/* \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \

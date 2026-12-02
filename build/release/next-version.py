@@ -13,14 +13,10 @@ import re
 import subprocess
 import sys
 
-from upstream import release_key
+from upstream import highest, release_key
 
 # The forms release_key orders, without the v prefix and the capitals it also reads.
 TAG = re.compile(r"\d+\.\d+\.\d+(-(alpha|beta|rc)\d+)?")
-
-
-def highest(tags):
-    return max(tags, key=release_key)
 
 
 def next_version(tags):
@@ -31,8 +27,9 @@ def named_version(version, tags):
     # The version arrives from a workflow dispatch input.
     if TAG.fullmatch(version) is None:
         sys.exit(f"{version!r} is not a version tag such as 1.0.0 or 1.0.0-beta1")
-    if release_key(version) <= release_key(highest(tags)):
-        sys.exit(f"{version} does not sort above {highest(tags)}, the highest tag")
+    top = highest(tags)
+    if release_key(version) <= release_key(top):
+        sys.exit(f"{version} does not sort above {top}, the highest tag")
     return version
 
 

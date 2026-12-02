@@ -36,7 +36,7 @@ from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 
-from upstream import PACKAGIST_METADATA, PHP_RELEASES, bumped, fetch, go_requirements, release_key, version_key
+from upstream import PACKAGIST_METADATA, PHP_RELEASES, bumped, fetch, go_requirements, highest, release_key, version_key
 
 PACKAGE = "drupal/drupack"
 HOST = "www.drupal.org"
@@ -187,8 +187,8 @@ def describe(form):
 
 
 def unlisted(tags, listed):
-    highest = max(tags, key=release_key)
-    return None if highest in listed else highest
+    top = highest(tags)
+    return None if top in listed else top
 
 
 def previous(tags, tag):
@@ -404,7 +404,7 @@ def gate(sha):
     """Prints auto=true when the moves in SHA's commit cross a security fix and the highest tag's
     GitHub release is CAP old, and the reason to standard error. A tag with no release raises."""
     items = security_fixes(moved(sha))
-    tag = max(git_tags(), key=release_key)
+    tag = highest(git_tags())
     published = json.loads(fetch(f"{os.environ['GITHUB_API']}/releases/tags/{tag}"))["published_at"]
     age = datetime.now(timezone.utc) - datetime.fromisoformat(published.replace("Z", "+00:00"))
     auto = str(any(links for _, links in items) and age >= CAP).lower()
