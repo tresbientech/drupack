@@ -98,6 +98,7 @@ These rules cover the wait, the approval and the push:
 - A conflict leaves `main` as it was. The `main` job then turns the run red after `node`, with the commit to apply by hand. Until then `main` lacks those pins, and the next bump and any hand version do not contain them.
 - The `upstream` job builds one candidate at a time, in the concurrency group `upstream`. A run that waits at `approve` has left the group, so it blocks no later run. Pending jobs wait in order, up to 100.
 - Once the candidate of a bump is green, its run cancels every run named `Upstream bump` that waits for approval. A waiting bump has older pins, because `decide` skips a set of pins once its candidate has ended. A failed cancel blocks no release.
+- A release cancels every run named `Upstream bump` that still waits for approval, because the release took its version. The cancelled runs delete their branches.
 - A `cleanup` job deletes the candidate branch for any result: a red candidate, a rejection or a release. The push of a candidate branch overwrites a branch that a cancelled run left.
 
 These rules cover the `main` run and the tag run:

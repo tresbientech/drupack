@@ -280,7 +280,7 @@ jobs:
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: |
+        run: &cancel |
           curl -fsS --retry 5 --retry-all-errors -H "Authorization: Bearer $GITHUB_TOKEN" \
             "$GITHUB_API/actions/workflows/upstream.yml/runs?status=waiting&per_page=100" \
             | jq -r '.workflow_runs[] | select(.display_title == "Upstream bump") | .id' \
@@ -339,6 +339,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      actions: write
       contents: read
     outputs:
       version: ${{ steps.release.outputs.version }}
@@ -396,6 +397,14 @@ jobs:
             git push --quiet "$GITHUB_REMOTE" HEAD:refs/heads/main || echo "::warning::GitHub refused main; sync.yml copies it from drupal.org."
           fi
           printf 'picked=%s\n' "$picked" >>"$GITHUB_OUTPUT"
+
+      # Every bump that still waits has the version that this release took, so its
+      # release step would stop before the tag. A failed cancel leaves the release as it is.
+      - name: Cancel the bumps that wait for approval
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: *cancel
 
   # The candidate branch goes for any result: a red candidate, a rejection or a release.
   cleanup:
