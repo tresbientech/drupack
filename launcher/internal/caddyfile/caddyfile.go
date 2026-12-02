@@ -163,6 +163,16 @@ func RefuseBraces(name, value string) error {
 	return nil
 }
 
+// RefuseRoot refuses a directory that Caddy serves files from. Besides a brace, its file
+// matcher reads [, * and ? in the root as a glob on Linux and macOS, so no file matches, and
+// a refusal that tests whether a file exists lets the request through.
+func RefuseRoot(name, value string) error {
+	if strings.ContainsAny(value, "{}[]*?") {
+		return fmt.Errorf("%s must not contain {, }, [, ], * or ?: %s", name, value)
+	}
+	return nil
+}
+
 var templates = func() *template.Template {
 	root := template.New("")
 	root.Funcs(template.FuncMap{

@@ -30,12 +30,12 @@ func staticDirectory(docroot, setting string) string {
 
 // checkStaticRoot returns root where it points, or refuses it. The static port answers every
 // file under its root as stored, so a root holding one of held would answer settings, code and
-// keys. Caddy reads a brace in the root as a placeholder each request fills. fold compares
+// keys. Caddy reads a brace or a glob character in the root, as RefuseRoot says. fold compares
 // paths whatever their case, as Windows does.
 func checkStaticRoot(root string, held []string, fold bool) (string, error) {
 	root = resolved(root)
-	if caddyfile.RefuseBraces("", root) != nil {
-		return "", fmt.Errorf("The static directory %s holds a brace, which the static port cannot serve. "+
+	if caddyfile.RefuseRoot("", root) != nil {
+		return "", fmt.Errorf("The static directory %s holds {, }, [, ], * or ?, which the static port cannot serve. "+
 			"Set tome_static_directory in the project's settings.php to another directory.", root)
 	}
 	for _, entry := range held {

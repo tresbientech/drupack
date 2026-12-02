@@ -27,7 +27,7 @@ One executable can create a site, export it to HTML and run only to edit it. Tom
 
 - On a Packaged site the export is in `static` in Site data, and the generated `settings.php` sets `tome_static_directory` to it.
 - On the engine the launcher reads the project's `tome_static_directory` through the `static-directory` operation of `application/operate.php`, which loads `settings.php` alone. Without a setting it serves `html` beside the docroot, Tome's default.
-- A start rejects a static directory of the engine that is, or contains, the docroot or the cache entry of the folder, compared through symlinks. It also rejects a path that contains a brace.
+- A start rejects a static directory of the engine that is, or contains, the docroot or the cache entry of the folder, compared through symlinks. It also rejects a path that contains a brace, `[`, `]`, `*` or `?`.
 
 ### The export
 

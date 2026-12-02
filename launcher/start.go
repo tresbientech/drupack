@@ -401,10 +401,10 @@ func (e *engineStart) check() (checked, error) {
 	}
 	// The engine has no --data-dir, so these are the paths of its Caddyfile that a
 	// reader chooses.
-	if err := caddyfile.RefuseBraces("The project folder", e.project); err != nil {
+	if err := caddyfile.RefuseRoot("The project folder", e.project); err != nil {
 		return checked{}, err
 	}
-	if err := caddyfile.RefuseBraces("The docroot", e.docroot); err != nil {
+	if err := caddyfile.RefuseRoot("The docroot", e.docroot); err != nil {
 		return checked{}, err
 	}
 	var probe struct {

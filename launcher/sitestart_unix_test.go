@@ -381,9 +381,9 @@ func TestSiteStartRefusesBraces(t *testing.T) {
 		data string
 		want string
 	}{
-		{"a typed --data-dir", braced, "--data-dir must not contain { or }: " + braced},
-		{"a --data-dir link", "linked", "--data-dir must not contain { or }: " + braced},
-		{"a files link", linkedFiles, "The Files directory must not contain { or }: " + braced},
+		{"a typed --data-dir", braced, "--data-dir must not contain {, }, [, ], * or ?: " + braced},
+		{"a --data-dir link", "linked", "--data-dir must not contain {, }, [, ], * or ?: " + braced},
+		{"a files link", linkedFiles, "The Files directory must not contain {, }, [, ], * or ?: " + braced},
 	} {
 		c := parseLine(t, false, "--foreground", "--host", "localhost", "--data-dir", row.data)
 		if err := start(l, c); err == nil || err.Error() != row.want {

@@ -111,7 +111,7 @@ func (s *packagedStart) check() (checked, error) {
 		return checked{}, err
 	}
 	// The path reaches the Caddyfile.
-	if err := caddyfile.RefuseBraces("--data-dir", fsguard.Canonical(s.typedData)); err != nil {
+	if err := caddyfile.RefuseRoot("--data-dir", fsguard.Canonical(s.typedData)); err != nil {
 		return checked{}, err
 	}
 	return checked{
@@ -141,11 +141,11 @@ func (s *packagedStart) stage(plan startPlan) (staged, error) {
 	if err != nil {
 		return staged{}, err
 	}
-	// The Caddyfile holds the resolved paths, and a link can lead to a brace.
-	if err := caddyfile.RefuseBraces("--data-dir", fsguard.Canonical(data)); err != nil {
+	// The Caddyfile holds the resolved paths, and a link can lead to a brace or a glob.
+	if err := caddyfile.RefuseRoot("--data-dir", fsguard.Canonical(data)); err != nil {
 		return staged{}, err
 	}
-	if err := caddyfile.RefuseBraces("The Files directory", fsguard.Canonical(files)); err != nil {
+	if err := caddyfile.RefuseRoot("The Files directory", fsguard.Canonical(files)); err != nil {
 		return staged{}, err
 	}
 	s.Data, s.Files, s.Scratch = fsguard.Canonical(data), fsguard.Canonical(files), fsguard.Canonical(scratch)

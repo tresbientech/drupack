@@ -36,7 +36,8 @@ func TestCheckStaticRoot(t *testing.T) {
 		{"/cache", "holds /cache/folders/f1,", false},
 		{"/P", "", false},
 		{"/P", "holds /p/web,", true},
-		{"/srv/{http.request.host}", "holds a brace", false},
+		{"/srv/{http.request.host}", "holds {, }, [, ], * or ?", false},
+		{"/srv/site[1]", "holds {, }, [, ], * or ?", false},
 	} {
 		got, err := checkStaticRoot(row.root, held, row.fold)
 		switch {

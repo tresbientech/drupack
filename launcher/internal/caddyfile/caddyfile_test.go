@@ -105,6 +105,18 @@ func TestRefuseBraces(t *testing.T) {
 	}
 }
 
+func TestRefuseRoot(t *testing.T) {
+	for _, value := range []string{"/a{b", "/a}b", "/site[1]", "/a]b", "/a*b", "/a?b"} {
+		want := "docroot must not contain {, }, [, ], * or ?: " + value
+		if err := RefuseRoot("docroot", value); err == nil || err.Error() != want {
+			t.Errorf("RefuseRoot(%q) = %v", value, err)
+		}
+	}
+	if err := RefuseRoot("docroot", `/we"b/a b`); err != nil {
+		t.Errorf("RefuseRoot = %v", err)
+	}
+}
+
 func TestAddresses(t *testing.T) {
 	plain := localtls.Choice{Source: "none", Alias: "a.drupack.site", Host: "a.drupack.site"}
 	for name, row := range map[string]struct {
