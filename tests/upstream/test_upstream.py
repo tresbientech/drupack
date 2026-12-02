@@ -12,6 +12,7 @@ import http.client
 import importlib.util
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -20,6 +21,7 @@ import tempfile
 import unittest
 import urllib.error
 import urllib.request
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -795,6 +797,9 @@ class NextVersion(unittest.TestCase):
     def test_a_prerelease_number_past_nine_counts_on(self):
         self.assertEqual(self.module.next_version(["1.0.0-beta9", "1.0.0-beta10"]), "1.0.0-beta11")
 
+    def test_a_bump_builds_on_the_highest_tag(self):
+        self.assertEqual(self.module.highest(["1.0.0-rc9", "1.0.0-rc10", "0.9.0"]), "1.0.0-rc10")
+
     def test_a_named_version_above_every_tag_is_taken(self):
         self.assertEqual(self.module.named_version("1.0.0-beta1", ["0.9.0", "1.0.0-alpha11"]), "1.0.0-beta1")
 
@@ -883,9 +888,9 @@ class ReleaseNode(unittest.TestCase):
     CURL = ("curl", "curl-8_17_0", "curl-8_18_0")
     UNCHECKED_OSV = ("Security fixes unchecked: OSV.dev did not answer", [])
 
-    def remote(self, php=PHP_LINE, batch=None, records=None):
-        """Stands in for php.net and OSV.dev, and records each request. RECORDS holds OSV.dev's answer
-        per id asked. An answer that is an exception is raised."""
+    def remote(self, php=PHP_LINE, batch=None, records=None, release=None):
+        """Stands in for php.net, OSV.dev and GitHub's releases, and records each request. RECORDS holds
+        OSV.dev's answer per id asked. An answer that is an exception is raised."""
         self.asked = []
 
         def fetch(url, data=None):
@@ -894,6 +899,8 @@ class ReleaseNode(unittest.TestCase):
                 answer = php
             elif url == self.module.OSV_BATCH:
                 answer = batch
+            elif "/releases/tags/" in url:
+                answer = release
             else:
                 answer = records[url.removeprefix(self.module.OSV_RECORD)]
             if isinstance(answer, Exception):
@@ -934,6 +941,52 @@ class ReleaseNode(unittest.TestCase):
             with self.subTest(answer=answer):
                 self.remote(php=answer)
                 self.assertEqual(self.module.security_fixes([("PHP", "8.5.12", "8.5.13")]), unchecked)
+
+    def gated(self, rows, days, **remote):
+        """gate's output for a commit that moved ROWS, where the highest tag was released DAYS ago."""
+        published = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.remote(**{"release": {"published_at": published}, **remote})
+        summary = upstream.Summary()
+        for row in rows:
+            summary.row(*row, "bumped")
+        repo = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, repo)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(repo)
+        identity = {**os.environ, "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@a", "GIT_COMMITTER_NAME": "a",
+                    "GIT_COMMITTER_EMAIL": "a@a"}
+        for command in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "bump", "-m", summary.render()],
+                        ["tag", "1.0.0-rc9"], ["tag", "1.0.0-rc10"]):
+            subprocess.run(["git", *command], check=True, env=identity)
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"GITHUB_API": "https://api.github.com/repos/o/r"}), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            self.module.gate("HEAD")
+        self.assertIn(("https://api.github.com/repos/o/r/releases/tags/1.0.0-rc10", None), self.asked)
+        return out.getvalue()
+
+    def test_a_fix_and_a_release_a_week_old_skip_the_approval(self):
+        for days in (8, 7):
+            with self.subTest(days=days):
+                self.assertEqual(self.gated([("PHP", "8.5.10", "8.5.13")], days), "auto=true\n")
+
+    def test_a_fix_and_a_recent_release_wait_for_the_approval(self):
+        self.assertEqual(self.gated([("PHP", "8.5.10", "8.5.13")], 6), "auto=false\n")
+
+    def test_a_bump_with_no_fix_or_only_unchecked_sources_waits_for_the_approval(self):
+        for rows, remote in (([("PHP", "8.5.11", "8.5.12")], {}), ([], {}),
+                             ([("PHP", "8.5.10", "8.5.13")], {"php": urllib.error.URLError("timed out")})):
+            with self.subTest(rows=rows, remote=remote):
+                self.assertEqual(self.gated(rows, 30, **remote), "auto=false\n")
+
+    def test_a_fix_beside_an_unchecked_source_skips_the_approval(self):
+        rows = [("PHP", "8.5.10", "8.5.13"), self.CURL]
+        self.assertEqual(self.gated(rows, 30, batch=urllib.error.URLError("timed out")), "auto=true\n")
+
+    def test_a_tag_with_no_github_release_stops_the_check(self):
+        missing = urllib.error.HTTPError("https://api.github.com/", 404, "Not Found", {}, None)
+        with self.assertRaises(urllib.error.HTTPError):
+            self.gated([("PHP", "8.5.10", "8.5.13")], 30, release=missing)
 
     def test_both_notes_carry_the_same_security_links(self):
         self.remote()

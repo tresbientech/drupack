@@ -41,7 +41,7 @@ Behaviour that a script depends on:
 
 ### The rule per release
 
-- A patch release changes nothing in the kept list, and does not change the PHP minor that it contains.
+- A patch release changes nothing in the kept list, and does not change the PHP minor that it contains. A bump release is a patch release built on the highest tag, so it contains pin moves alone.
 - A minor release adds to the kept list. It may move PHP to the next minor, and its release notes describe the move.
 - A removal, a rename and a changed default are deferred to 2.0.0.
 

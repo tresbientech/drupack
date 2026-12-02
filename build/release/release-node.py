@@ -5,6 +5,7 @@ drupal/drupack version from one, and drupal.org has no API that creates it.
     python3 build/release/release-node.py check            stops while Packagist lists no release for the highest tag
     python3 build/release/release-node.py notes TAG PHAR   prints the release notes of TAG, as HTML
     python3 build/release/release-node.py upgrades TAG     prints the pins TAG's upstream run moved and their security fixes, as Markdown
+    python3 build/release/release-node.py gate SHA         prints auto=true when SHA's moves cross a security fix and the last release is a week old
     python3 build/release/release-node.py entry TAG        prints what the release form takes for TAG, as Markdown
     python3 build/release/release-node.py session          stops when the session no longer opens the release form
     python3 build/release/release-node.py form TAG         prints the fields of the form's second step for TAG
@@ -31,6 +32,7 @@ import urllib.parse
 import urllib.request
 from html import escape
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -57,6 +59,8 @@ OSV_PACKAGES = Path(__file__).with_name("osv-packages.txt")
 OSV_BATCH = "https://api.osv.dev/v1/querybatch"
 OSV_RECORD = "https://api.osv.dev/v1/vulns/"
 OSV_PAGE = "https://osv.dev/vulnerability/"
+# The last release must be this old before a bump with a security fix skips the approval.
+CAP = timedelta(days=7)
 # An OSV.dev id, such as CVE-2025-0167 or GHSA-47f6-5gq3-vx9c. It ends a link's path.
 OSV_ID = re.compile(r"[A-Z][A-Za-z0-9.:_-]*")
 # The source of the PHP row, in osv-packages.txt and the unchecked item.
@@ -396,6 +400,20 @@ def upgrades(tag):
     print(sections(moved(tag), markdown_section), end="")
 
 
+def gate(sha):
+    """Prints auto=true when the moves in SHA's commit cross a security fix and the highest tag's
+    GitHub release is CAP old, and the reason to standard error. A tag with no release raises."""
+    items = security_fixes(moved(sha))
+    tag = max(git_tags(), key=release_key)
+    published = json.loads(fetch(f"{os.environ['GITHUB_API']}/releases/tags/{tag}"))["published_at"]
+    age = datetime.now(timezone.utc) - datetime.fromisoformat(published.replace("Z", "+00:00"))
+    auto = str(any(links for _, links in items) and age >= CAP).lower()
+    for move, links in items:
+        print(f"- {move}" + (f": {len(links)} advisories" if links else ""), file=sys.stderr)
+    print(f"\n{tag} was released {age.days} days ago. auto={auto}", file=sys.stderr)
+    print(f"auto={auto}")
+
+
 def entry(tag):
     print(form_entry(tag, sys.stdin.read()))
 
@@ -421,7 +439,7 @@ def post(tag):
     print(f"{RELEASES}{tag}")
 
 
-COMMANDS = {"check": check, "notes": notes, "upgrades": upgrades, "entry": entry, "session": session, "form": form, "post": post}
+COMMANDS = {"check": check, "notes": notes, "upgrades": upgrades, "gate": gate, "entry": entry, "session": session, "form": form, "post": post}
 
 if __name__ == "__main__":
     COMMANDS[sys.argv[1]](*sys.argv[2:])

@@ -1,8 +1,8 @@
-# A daily run tests the bump as a canary, a dispatch releases on green CI and the maintainer's approval, and the run posts the drupal.org release form
+# A daily run releases a green bump, alone when it crosses a security fix and otherwise on the maintainer's approval, and the run posts the drupal.org release form
 
 ## Context
 
-Drupack pins PHP, FrankenPHP, Go and its modules, Composer and the CA bundle. static-php-cli links about 40 C libraries into every platform's file, each at its newest release. A new upstream version reaches readers when the owner dispatches a release and approves it. A release builds five platforms and tests each one, so the graph must build each thing once. drupal.org has no API that creates a release node, and Packagist takes each `drupal/drupack` version from one.
+Drupack pins PHP, FrankenPHP, Go and its modules, Composer and the CA bundle. static-php-cli links about 40 C libraries into every platform's file, each at its newest release. A new upstream version reaches readers when the daily run releases it. A release builds five platforms and tests each one, so the graph must build each thing once. drupal.org has no API that creates a release node, and Packagist takes each `drupal/drupack` version from one.
 
 ## Decision
 
@@ -49,8 +49,8 @@ This rule covers the push of the builder images:
 
 ### The upstream run
 
-- `.github/workflows/upstream.yml` runs on GitHub, and the pipeline schedule of drupal.org dispatches it daily with no input. That run is a canary: it builds and tests the bump and stops before `approve`.
-- A dispatch with `release` releases the bump. A dispatch with `version` releases `main` under that version with no bump.
+- `.github/workflows/upstream.yml` runs on GitHub, and the pipeline schedule of drupal.org dispatches it daily with no input. That run builds and tests the bump, and a green bump goes on to release.
+- A dispatch with `version` releases `main` under that version with no bump.
 - `build/release/upstream.py` moves each pin to its newest version inside its line.
 - A newer Composer release is written only after its `composer.phar.sig` verifies against a key that is kept in the repository.
 - A newer curl extract replaces `runtime/cacert.pem` once it matches curl's published SHA-256.
@@ -75,8 +75,10 @@ These rules cover the other pins and the candidate:
 - A moved `watcher` line writes the same release into the Windows build, which downloads its own copy.
 - The ICU archive that the Windows build links has no release to record. Its SHA-256 pin in `build.ps1` moves by hand.
 - `golangci-lint`, `govulncheck` and the Go modules of the launcher move only in a run that releases. The modules stay inside their majors, and a module that needs a newer Go waits.
-- The candidate is the bump on `main` HEAD, on a GitHub-only branch named by the SHA-256 of the bump's diff. A hand version uses the version as the name of its branch.
-- A canary skips a bump when the candidate of the bump already finished. A release skips a bump when the candidate of the bump failed. A dispatch that sets `force` skips neither. A named version always builds.
+- The candidate of a bump is the bump on the highest tag, which must match drupal.org's tag. It is on a GitHub-only branch, named by the SHA-256 of the tag's commit and the bump's diff. The tag's own scripts run the probe and the bump, and the tag's `release.yml` and `publish.yml` build and publish it.
+- A hand version builds on `main` HEAD, which must match drupal.org's `main`, and uses the version as the name of its branch.
+- A bump is skipped when its candidate already finished: it released, waits for approval, failed or was rejected. A dispatch that sets `force` builds it again. A named version always builds.
+- While a bump waits for approval, a later run of the same pins takes its green candidate to `check` again. It releases that candidate when `check` prints `auto=true`, and otherwise ends with the first run still waiting. A security fix that arrived before the seven days were up thus releases once they end.
 
 ### The candidate and the tag
 
@@ -89,14 +91,18 @@ These rules cover the wait, the approval and the push:
 
 - `build/release/wait-for-run.sh` finds the run by the candidate's commit and polls it. It prints each failed job and, once the run completes, reruns the failed jobs once.
 - The candidate's `qa` jobs are the release's QA. No local run precedes a release.
-- On green, a release's candidate waits in the `approve` job for the maintainer's approval in the `release` environment. A canary skips `approve`, so it pushes and tags nothing.
-- The `release` job then sends `main` as a fast-forward and the next tag to drupal.org in one atomic push. A second push sends both to GitHub.
-- A run dispatched while a release waits stays pending behind it, in the concurrency group `upstream`. A later dispatch replaces a pending one.
-- A `cleanup` job deletes the candidate branch for any result: a red candidate, a rejection or a release.
+- On green, the `check` job runs `release-node.py gate` on the candidate of a bump. The job has no secret, because it reads the answers of php.net and OSV.dev.
+- A bump that crosses a security fix skips `approve` once the GitHub release of the highest tag is seven days old. Any other green candidate waits in the `approve` job for the maintainer's approval in the `release` environment. A bump also waits there when its `check` job failed.
+- The `release` job first fetches drupal.org's tags and `main`. It stops when the version no longer sorts above every tag, or when a hand version's `main` moved since its candidate. An approval that comes after another release thus publishes nothing.
+- The `release` job then pushes the next tag to drupal.org, then to GitHub. It cherry-picks the candidate onto drupal.org's `main` and pushes it there, then to GitHub. While `main` sits at the tag's parent, the cherry-pick is a fast-forward. `sync.yml` copies a ref that GitHub refused.
+- A conflict leaves `main` as it was. The `main` job then turns the run red after `node`, with the commit to apply by hand. Until then `main` lacks those pins, and the next bump and any hand version do not contain them.
+- The `upstream` job builds one candidate at a time, in the concurrency group `upstream`. A run that waits at `approve` has left the group, so it blocks no later run. A later pending job replaces an earlier one.
+- Once the candidate of a bump is green, its run cancels every run named `Upstream bump` that waits for approval. A waiting bump has older pins, because `decide` skips a set of pins once its candidate has ended. A failed cancel blocks no release.
+- A `cleanup` job deletes the candidate branch for any result: a red candidate, a rejection or a release. The push of a candidate branch overwrites a branch that a cancelled run left.
 
 These rules cover the `main` run and the tag run:
 
-- The gate of the `main` run finds the candidate run at the commit. When it exists, every build job skips.
+- The gate of the `main` run looks for a candidate run at the same commit. When one exists, every build job skips. A cherry-picked bump has a commit of its own, so its `main` run builds Linux amd64.
 - The tag starts `publish.yml`, which builds nothing. It finds the candidate run that is named for the tag's version, at the tag's commit, and downloads `release`. A tag with no such run fails.
 - `publish.yml` runs `gh attestation verify` on the archive, against `release.yml` and the commit. It checks the version and the commit in `release.json`. Then it tags the job image with the version and creates the GitHub Release.
 - A dispatch of `publish.yml` with a version verifies the candidate's files at the dispatched commit and publishes nothing.
@@ -148,8 +154,10 @@ The upstream job commits its working tree and pushes the candidate branch with i
 
 A tag publishes from a workflow of its own, so each graph shows one concern. A candidate shows no skipped publish job, and a tag no skipped build. The run that builds the files attests them, and the tag run verifies before it writes, so a release ships the files that were tested.
 
-The upstream run is on GitHub, where the builds run. A red platform never ships, since the candidate is tested before the tag moves, and the tag run publishes the candidate's files. The owner reads the bump summary at the approval, before a release. Otherwise a bad upstream release reaches every executable and self-update within a day.
+The upstream run is on GitHub, where the builds run. A red platform never ships, since the candidate is tested before the tag moves, and the tag run publishes the candidate's files. The owner reads the bump summary at the approval, before a routine release, because a bad upstream release reaches every executable and self-update within a day. A security fix skips that reading. Its candidate passed every test, and a known flaw left in every engine costs more than a review. The seven days count from the last GitHub release, because a tag's commit predates the wait for approval.
 
-A canary tests upstream moves without putting them on the release line. From November 1 to 22, 2026, the daily release produced 19 tags in 16 days. A red bump blocked the line until a same-day fix. A red canary blocks nothing, and the owner releases a set of pins that a green canary tested.
+A bump builds on the last tag, so a bump release contains pin moves and nothing that `main` merged since. A patch release must add nothing to the stable surface, and every bump release is a patch release. Features and fixes reach readers through a hand version from `main`.
+
+From November 1 to 22, 2026, the daily release produced 19 tags in 16 days. A red bump blocked the line until a same-day fix. A red bump now tags nothing, so it blocks nothing, and a release with no approval comes at most once in seven days. On December 2, 2026, a green OpenSSL bump with 13 listed CVEs waited for a dispatch and a second build of the same candidate.
 
 drupal.org staff accept a plain HTTP post with an honest user agent for limited use. They advise against a browser driver. A maintainer's own cookie would act as a person on all of drupal.org. A release cannot be deleted, so the post follows a green tag run and is sent once.
