@@ -342,6 +342,12 @@ the option exits 1.
 - A path that `dynamic` matches reaches Drupal, even when the export has a page
   under it.
 - A `.php` path gets status 403.
+- A Markdown request gets the Markdown copy of the page, when the export has
+  one: `/about.md` for `/about/` or `/about`, else `index.md` under the path. A
+  Markdown request lists `text/markdown` first in `Accept`, in any case. A
+  request for a `.md` path is no Markdown request.
+- A `.md` file gets `Content-Type: text/markdown; charset=utf-8` and
+  `X-Robots-Tag: noindex`. A page that has a copy gets `Vary: Accept`.
 
 `SITE export` writes the export into `static` in Site data. It runs `tome:static`
 of Drush with the static URL that the start printed as `Static:`, then every

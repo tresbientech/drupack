@@ -132,6 +132,12 @@ The record of every PHP extension that a Packaged site ships, each with what it 
 **Declared extension**:
 A PHP extension that is a requirement of a package in the lock file of the application.
 
+### Static export
+
+**Markdown copy**:
+A Markdown file of a Tome export that has the content of one page. It is at the page's path with `.md` appended, or it is `index.md` in the page's directory.
+_Avoid_: Markdown export, Markdown page
+
 ## Relationships
 
 ### First start

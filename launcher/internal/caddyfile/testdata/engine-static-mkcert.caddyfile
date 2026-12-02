@@ -183,6 +183,22 @@
 		# A nested route inherits its parent's matcher names, and the dynamic fragment's guards
 		# define the ones refusals.caddy defines, so the refusals take a sibling route.
 		route {
+			# The Markdown copy of a page, which an export can write beside it: /a/b/ and /a/b
+			# give /a/b.md, then index.md in the path's directory. The refusals run after the
+			# rewrite, so a copy answers only where a request for its own path would. The
+			# matchers read the path before the rewrite, so Vary is decided after the refusals.
+			map {http.request.orig_uri.path} {markdown_copy} {
+				~^(.*[^/])/?$ "${1}.md"
+			}
+			@hasMarkdownCopy file {markdown_copy} {http.request.orig_uri.path}/index.md
+			# A Markdown request lists text/markdown first in Accept. Markdownify sorts the types
+			# by their q weight, which a matcher cannot, so the first listed type decides.
+			@markdownRequest {
+				not path *.md
+				expression `{http.request.header.Accept}.matches("(?i)^\\s*text/markdown\\s*(;|,|$)")`
+				file {markdown_copy} {http.request.orig_uri.path}/index.md
+			}
+			rewrite @markdownRequest {file_match.relative}
 			# The refusals of guards.caddy, which the static port renders as well, inside a route
 			# block. Each rule names its line in core's .htaccess (assets/scaffold/files/htaccess),
 			# vendor/.htaccess or FileSecurity.php. A script rule ignores case and ends with [. ]*(/|$):
@@ -239,12 +255,24 @@
 			# This port runs no PHP, so a PHP file under the root would answer its source.
 			@phpSource path_regexp "(?i)\.php[. ]*(/|$)"
 			respond @phpSource 403
+			header @hasMarkdownCopy +Vary Accept
+			# Go's MIME table has no .md type. A multi-range answer replaces the type itself.
+			@markdownFile {
+				path *.md
+				file
+			}
+			header @markdownFile {
+				Content-Type "text/markdown; charset=utf-8"
+				X-Robots-Tag noindex
+			}
 			try_files {path}/index.html {path}
 			file_server
 		}
 	}
 	handle_errors {
 		@notFound expression `{err.status_code} == 404`
+		# The export's 404 page, over the type of a .md file that went away after its match.
+		header @notFound Content-Type "text/html; charset=utf-8"
 		rewrite @notFound /404/index.html
 		file_server
 	}

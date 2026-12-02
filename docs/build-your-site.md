@@ -330,6 +330,12 @@ on the client side, needs a copy step after the export. Tome rewrites the pages
 whose cache tags changed since the last export; `drush cr` before `export`
 rewrites every page.
 
+The Markdownify module serves a page as Markdown at its path with `.md`
+appended. Tome exports such a path only when the export lists it, for example
+through a subscriber to its `CollectPathsEvent`. The static port then answers
+the copy of the page to a request that lists `text/markdown` first in `Accept`,
+as [the CLI reference](cli.md#static-site) describes.
+
 ## A site's own Caddy rules
 
 A `route.caddy` in the `.drupack` folder, beside `composer.json`, contains
