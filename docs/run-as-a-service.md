@@ -201,6 +201,60 @@ Such a listener serves requests for every name, so the proxy forwards `Host`
 unchanged. The port serves plain HTTP, so allow only the proxy through the
 firewall.
 
+### DDEV's router
+
+On a machine that runs DDEV, the router of DDEV can serve a project at
+`https://shop.ddev.site`, with no port. The router runs in a container. It
+reaches `drupack` only on the address of the host in the `ddev_default` network:
+
+```
+docker network inspect ddev_default --format '{{(index .IPAM.Config 0).Gateway}}'
+```
+
+`drupack` listens on that address, here `172.16.1.1`, and trusts the network as
+its proxy:
+
+```
+drupack --listen 172.16.1.1:3787 --host shop.ddev.site --trusted-proxies 172.16.1.0/24
+```
+
+The route goes in a file of its own, such as
+`~/.ddev/traefik/custom-global-config/drupack-shop.yaml`:
+
+```yaml
+http:
+  routers:
+    drupack-shop:
+      entrypoints:
+        - http-443
+      rule: Host(`shop.ddev.site`)
+      service: drupack-shop
+      tls: true
+  services:
+    drupack-shop:
+      loadbalancer:
+        servers:
+          - url: http://172.16.1.1:3787
+```
+
+DDEV copies that folder into the router at each `ddev start`. Start any DDEV
+project once after you add or change the file. The certificate of the router
+covers `*.ddev.site`, so the name needs no certificate of its own.
+
+- Choose a label that no DDEV project uses, since a project takes the same name.
+- The steps need Docker Engine on the same Linux system as `drupack`, as on
+  Linux or in WSL2. Docker Desktop runs that network inside its own virtual
+  machine.
+- The listener serves plain HTTP for every name. Every container on the
+  `ddev_default` network reaches it, and the LAN does not.
+- A firewall on the host must allow the port from that network.
+- The start prints its URL with `http` and the port. The site answers at
+  `https://shop.ddev.site`.
+- Drupal builds `https` links and accepts the name once the settings of the
+  project read the proxies and list the host, as [The project's
+  settings](#the-projects-settings) shows.
+- The site goes off-line at `ddev poweroff`, which stops the router.
+
 ### The project's settings
 
 `--trusted-proxies` puts the address of the visitor in the access log. The server

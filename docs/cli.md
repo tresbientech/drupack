@@ -151,6 +151,8 @@ The start also follows these rules:
 
 For a DDEV project, point `settings.local.php` at the published port of the
 database on `127.0.0.1`. The host name `db` of DDEV resolves only inside DDEV.
+[DDEV's router](run-as-a-service.md#ddevs-router) serves a start at a
+`ddev.site` name with no port.
 
 ### Commands
 
