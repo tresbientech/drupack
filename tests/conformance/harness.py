@@ -162,7 +162,8 @@ WAIT_TABLE = [
     Wait("offline_kill", 30, None, "removing a hung offline container after its budget expires"),
     # lock_windows.go lockRoot() bounds a losing process's wait at 60s on Windows, before its own unpack.
     Wait("unpack", 150, 60, "a losing process's Windows lock wait, then unpacking its runtime"),
-    Wait("fixture_build", 30, None, "compiling a fixture stub with go build"),
+    # Windows arm64 runs go under amd64 emulation, where one build took over 30s.
+    Wait("fixture_build", 120, None, "compiling a fixture stub with go build"),
     # A go build of the launcher; the first run can fetch its module uncached.
     Wait("fixture_pack", 180, None, "packing a fixture launcher with go run ./cmd/pack"),
     Wait("cache_full", 120, None, "a start with no room in its cache root, including the image pull"),
