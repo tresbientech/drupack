@@ -3,6 +3,14 @@
 	persist_config off
 	# HTTPS from the mkcert certificate. Caddy manages none itself.
 	auto_https off
+	# The site addresses mix localhost and IP addresses with a domain, so the adapter gives the
+	# local ones Caddy's internal issuer. Its local CA would install its root on every start,
+	# which asks for a password. With auto_https off, skip_install_trust reaches only a CA
+	# that the pki option names.
+	skip_install_trust
+	pki {
+		ca local
+	}
 	# Windows PHP keys its opcache segment per user account, so a second server attaches to
 	# the first one's segment, finds opcode handlers from a differently based image and
 	# aborts before it binds. The cache id gives each served state its own segment. Other
