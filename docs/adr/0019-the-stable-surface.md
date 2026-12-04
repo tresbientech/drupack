@@ -15,7 +15,6 @@ Names:
 - the commands and their options
 - the environment variables `DRUPACK_CACHE_DIR`, `DRUPACK_CA_FILE`, `DRUPACK_TLS_DIR`, `DRUPACK_DNS_ANSWER` and `DRUPACK_NO_UPDATE_CHECK`
 - `DRUPACK_LIBC`, which the install script reads
-- from 1.1.0, `oxipng` and `jpegtran` on the `PATH` of PHP, Drush and the server, and as commands
 - the three `DRUPACK_MERCURE_` variables that a start with a Mercure hub exports
 - `DRUPACK_RUNTIME_TRUSTED_PROXIES`, which a project's `settings.php` reads
 - `DRUPACK_VERSION`, the engine's release, which a module reads to learn that Drupack runs it
@@ -39,6 +38,7 @@ Behaviour that a script depends on:
 - the layout of the cache
 - the format of a log line
 - the versions of FrankenPHP, Caddy and Composer that a release contains
+- the image optimizers `oxipng` and `jpegtran`, an internal interface: their versions, their options, their place on the `PATH` and the commands that run them
 
 ### The rule per release
 

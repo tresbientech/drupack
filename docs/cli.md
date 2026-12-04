@@ -31,6 +31,9 @@ Any release may change:
 - the layout of [the cache](#the-cache)
 - the format of a log line
 - the versions of FrankenPHP, Caddy and Composer that a release contains
+- the image optimizers `oxipng` and `jpegtran`, an internal interface: their
+  versions, their options, their place on `PATH` and the commands
+  `drupack oxipng` and `drupack jpegtran`
 
 A patch release stays on the PHP minor that it contains, such as 8.5. A minor
 release may move to the next one, and its release notes state the move.
@@ -87,8 +90,7 @@ the served URL with the login link, the command that mints one or the install
 address. It then opens the browser and exits 0. With no terminal it exits 1.
 
 A first word that is no command is taken as `DIR`, so a folder named `start`,
-`stop`, `oxipng` or `jpegtran` takes `./start`. Before 1.1.0, `drupack oxipng`
-and `drupack jpegtran` served the folder of that name. `logs` is no command and is refused as `DIR`, so a
+`stop`, `oxipng` or `jpegtran` takes `./start`. `logs` is no command and is refused as `DIR`, so a
 folder named `logs` takes `./logs`.
 
 `drupack status [DIR]` prints whether a server serves `DIR`, with its URL and
@@ -274,6 +276,8 @@ Every runtime contains two optimizers that shrink a file with no loss:
 
 - `oxipng` for PNG files
 - `jpegtran` from libjpeg-turbo for JPEG files, the release that GD links
+
+Both are an internal interface, outside the [stability](#stability) promise.
 
 `drupack oxipng`, `drupack jpegtran`, `SITE oxipng` and `SITE jpegtran` run
 them with their arguments unchanged, from the working directory. A `php` line,
