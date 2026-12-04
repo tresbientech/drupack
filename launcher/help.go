@@ -23,6 +23,8 @@ Run:
   php             Run SCRIPT or -r CODE on the bundled PHP, with -d KEY[=VALUE]
                   settings and no other PHP option
   node, npm, npx  Run the bundled Node release, for a site that carries one
+  oxipng          Optimize PNG files with no loss
+  jpegtran        Optimize JPEG files with no loss
   export          Export the site with Tome, for a site with a static export
 
 This computer:
@@ -65,6 +67,8 @@ Run:
                settings and no other PHP option
   export       Export that project with Tome at the static URL its last start
                served, or at the --uri given
+  oxipng       Optimize PNG files with no loss
+  jpegtran     Optimize JPEG files with no loss
 
 This computer:
   trust        Install the local root that lets every Drupack site serve

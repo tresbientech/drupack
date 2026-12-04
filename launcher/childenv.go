@@ -53,6 +53,11 @@ func binDir(application string) string {
 	return filepath.Join(application, "bin")
 }
 
+// toolsDir is the runtime's tools/, beside entry, which holds the image optimizers.
+func toolsDir(entry string) string {
+	return filepath.Join(filepath.Dir(entry), "tools")
+}
+
 // value returns what the reader's own child reads under name, "" when it is unset.
 func (f Facts) value(name string) string {
 	e := environ{entries: f.Env(Reader), fold: f.FoldCase}
@@ -75,6 +80,8 @@ func (f Facts) Env(k Kind) []string {
 	if _, set := e.get("DRUPACK_CA_FILE"); !set {
 		e.put("DRUPACK_CA_FILE=" + fsguard.Canonical(filepath.Join(directory, caFileName)))
 	}
+	// A site's PHP and Drush run oxipng by bare name, as an image module configures it.
+	e.prependPath(toolsDir(l.Entry))
 	// The runtime and operate.php are shared by every site built on this engine, so
 	// the site's name and release, and the word that runs it, reach them from here.
 	e.put("DRUPACK_RUNTIME_NAME=" + l.Name)
@@ -191,10 +198,13 @@ func (e *environ) get(name string) (string, bool) {
 	return "", false
 }
 
-// prependPath puts directory first on PATH.
+// prependPath puts directory first on PATH. An empty PATH gets no separator: the empty
+// entry it would leave makes a shell search the working directory.
 func (e *environ) prependPath(directory string) {
-	path, _ := e.get("PATH")
-	e.put("PATH=" + directory + string(os.PathListSeparator) + path)
+	if path, _ := e.get("PATH"); path != "" {
+		directory += string(os.PathListSeparator) + path
+	}
+	e.put("PATH=" + directory)
 }
 
 func (e *environ) drop(name string) {

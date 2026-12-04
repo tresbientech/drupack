@@ -147,7 +147,7 @@ func TestSiteExportAddressesTheRecordedStaticListener(t *testing.T) {
 	}
 	// Each call builds its own environment, so the second keeps the reader's PATH.
 	for name, call := range map[string]Command{"probe": x.probe, "run": x.run} {
-		if got, want := environmentOf(call)["PATH"], filepath.Join(f.application, "bin")+string(os.PathListSeparator)+"/usr/bin"; got != want {
+		if got, want := environmentOf(call)["PATH"], filepath.Join(f.application, "bin")+string(os.PathListSeparator)+filepath.FromSlash("/runtime/tools")+string(os.PathListSeparator)+"/usr/bin"; got != want {
 			t.Errorf("%s PATH = %q, want %q", name, got, want)
 		}
 	}

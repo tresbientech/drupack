@@ -1,0 +1,10 @@
+# The oxipng release each runtime carries in tools/, and per target the extension and the
+# SHA-256 of its asset. A Linux runtime of either libc takes the static musl asset of its
+# architecture. The url line is an asset's address without its extension.
+# build/release/upstream.py moves the release and the four digests together.
+release 10.2.1
+url https://github.com/oxipng/oxipng/releases/download/vRELEASE/oxipng-RELEASE-TARGET
+x86_64-unknown-linux-musl .tar.gz 1813750ef592c5350ca79c88f98b2c0876d05c826dc7156245256d4255c1ad17
+aarch64-unknown-linux-musl .tar.gz ff21aa2a005b324c8dfbdf13cd2f469fb6728b27dacded82635824ecd12e3b35
+aarch64-apple-darwin .tar.gz 7039fcfc78e8aa1ed2b57d848057a0296f082e92b3e1807ac65402d10d926764
+x86_64-pc-windows-msvc .zip 7e940f83ee46874b73f53031f96a15834cb70b220af27391fb06fe7b4dd798e1

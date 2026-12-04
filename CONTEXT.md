@@ -164,6 +164,7 @@ _Avoid_: Markdown export, Markdown page
 - An executable of a **Packaged site** contains one **Runtime**.
 - A Linux release of a **Packaged site** has an executable per C library, and its **Install script** installs the one for the host.
 - `--version` prints the **Runtime** that ran, and the release of each component that the executable contains.
+- A **Runtime** contains the image optimizers `oxipng` and `jpegtran` in its `tools/` directory. Drupack puts that directory on the `PATH` of every process that it starts.
 - A **Runtime** and an **Application root** each unpack to their own cache. The **`clean` command** removes entries from both, except one that a running site uses.
 - A **Packaged site** whose **Site contract** declares a **Writable directory** has its **Application root** in **Site data**, which the **`clean` command** never touches.
 - An upgrade of such a **Packaged site** puts the new release into **Site data**. It copies over each entry of a **Writable directory** that the release does not ship.

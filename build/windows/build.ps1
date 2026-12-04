@@ -152,6 +152,23 @@ try {
 Copy-Item (Join-Path $watcherRoot 'libwatcher-c.dll') $runtime
 # php.ini and the trust bundle ride beside frankenphp.exe, where PHPRC names them.
 Copy-Item (Join-Path $repository 'runtime\php.ini'), (Join-Path $repository 'runtime\cacert.pem') $runtime
+# The image tools: jpegtran from the libjpeg compile, oxipng from the release oxipng.txt pins.
+$tools = New-Item -ItemType Directory -Path (Join-Path $runtime 'tools')
+Copy-Item "$buildroot\bin\jpegtran.exe" $tools
+$oxipng = @{}
+Get-Content (Join-Path $repository 'runtime\builder\oxipng.txt') | Where-Object { $_ -notmatch '^#' } |
+  ForEach-Object { $key, $value = -split $_; $oxipng[$key] = $value }
+$oxipngTarget = 'x86_64-pc-windows-msvc'
+$oxipngUrl = $oxipng.url -creplace 'RELEASE', $oxipng.release -creplace 'TARGET', $oxipngTarget
+$oxipngSuffix, $oxipngSha256 = $oxipng[$oxipngTarget]
+$oxipngArchive = Join-Path $work "oxipng$oxipngSuffix"
+Invoke-WebRequest -Uri "$oxipngUrl$oxipngSuffix" -OutFile $oxipngArchive
+Assert-Sha256 $oxipngArchive $oxipngSha256
+# Expand-Archive refuses to overwrite a file an earlier build left.
+$oxipngFiles = Join-Path $work 'oxipng'
+Reset-Directory $oxipngFiles
+Expand-Archive $oxipngArchive $oxipngFiles
+Copy-Item (Join-Path $oxipngFiles "$(Split-Path -Leaf $oxipngUrl)\oxipng.exe") $tools
 
 $env:CGO_ENABLED = '0'
 Push-Location (Join-Path $repository 'launcher')
@@ -160,4 +177,15 @@ try {
   go build -o (Join-Path $runtime 'php.exe') ./cmd/php
 } finally {
   Pop-Location
+}
+
+# oxipng.exe imports the VC runtime, which a Windows host can lack.
+Copy-Item (Get-ChildItem "$buildTools\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT\vcruntime140.dll" | Select-Object -Last 1) $tools
+$dumpbin = Get-ChildItem "$buildTools\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -Last 1
+foreach ($file in Get-ChildItem $runtime -Recurse -Include *.exe, *.dll) {
+  foreach ($line in & $dumpbin /nologo /dependents $file.FullName) {
+    if ($line -match '^\s+((vcruntime|msvcp|vcomp|concrt)\w*\.dll)$' -and -not (Test-Path (Join-Path $file.DirectoryName $Matches[1]))) {
+      throw "$($file.Name) imports $($Matches[1]), which the runtime has no copy of beside it"
+    }
+  }
 }

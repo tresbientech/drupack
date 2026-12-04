@@ -127,7 +127,7 @@ func TestSiteDrushEnvironment(t *testing.T) {
 					"XDG_CONFIG_HOME":           scratch(f),
 					"DRUPACK_RUNTIME_APP_DIR":   fsguard.Canonical(f.application),
 					"DRUPACK_DRUSH_SCRIPT":      fsguard.Canonical(filepath.Join(f.application, "vendor/drush/drush/drush.php")),
-					"PATH":                      filepath.Join(f.application, "bin") + string(os.PathListSeparator) + "/usr/bin",
+					"PATH":                      filepath.Join(f.application, "bin") + string(os.PathListSeparator) + filepath.FromSlash("/runtime/tools") + string(os.PathListSeparator) + "/usr/bin",
 					"KEEP":                      "1",
 					"DRUPACK_DB_HOST":           "inherited",
 				}
@@ -211,7 +211,7 @@ func TestSiteDrushEnvironment(t *testing.T) {
 				return map[string]string{
 					"DRUPACK_RUNTIME_APP_DIR": fsguard.Canonical(filepath.Join(f.data, "app")),
 					"DRUPACK_DRUSH_SCRIPT":    fsguard.Canonical(filepath.Join(f.data, "app", "vendor/drush/drush/drush.php")),
-					"PATH":                    filepath.Join(f.data, "app", "bin") + string(os.PathListSeparator) + "/usr/bin",
+					"PATH":                    filepath.Join(f.data, "app", "bin") + string(os.PathListSeparator) + filepath.FromSlash("/runtime/tools") + string(os.PathListSeparator) + "/usr/bin",
 				}
 			},
 		},
@@ -381,7 +381,7 @@ func TestEngineDrushEnvironment(t *testing.T) {
 	got := environmentOf(call)
 	for name, want := range map[string]string{
 		"DRUPACK_DRUSH_SCRIPT":              fsguard.Canonical(filepath.Join(f.project, "vendor/drush/drush/drush.php")),
-		"PATH":                              filepath.FromSlash("/cache/app/bin") + string(os.PathListSeparator) + "/usr/bin",
+		"PATH":                              filepath.FromSlash("/cache/app/bin") + string(os.PathListSeparator) + filepath.FromSlash("/runtime/tools") + string(os.PathListSeparator) + "/usr/bin",
 		"DRUPACK_CA_FILE":                   fsguard.Canonical(filepath.Join(dir, "ca-bundle.pem")),
 		"DRUPACK_MERCURE_URL":               "https://127.0.0.1:3787/.well-known/mercure",
 		"DRUPACK_MERCURE_PUBLISHER_SECRET":  "pub",

@@ -10,6 +10,9 @@ import (
 
 var nodeWords = []string{"node", "npm", "npx"}
 
+// toolWords run the image optimizers in the runtime's tools/.
+var toolWords = []string{"oxipng", "jpegtran"}
+
 // loaderVariables are the glibc dynamic loader's own controls. A Linux release
 // carries a glibc runtime, which runs under the host's loader, so a caller who
 // sets any of these loads code of their choosing into the PHP process. The
@@ -89,6 +92,10 @@ func runChild(c Command) error {
 func Plan(l Launch) Command {
 	if len(l.Args) > 1 && l.NodeBin != "" && slices.Contains(nodeWords, l.Args[1]) {
 		path := filepath.Join(l.NodeBin, nodeFile(l.Args[1]))
+		return Command{Path: path, Args: append([]string{path}, l.Args[2:]...), Env: Facts{Launch: l}.Env(Reader)}
+	}
+	if len(l.Args) > 1 && slices.Contains(toolWords, l.Args[1]) {
+		path := filepath.Join(toolsDir(l.Entry), l.Args[1]+exe)
 		return Command{Path: path, Args: append([]string{path}, l.Args[2:]...), Env: Facts{Launch: l}.Env(Reader)}
 	}
 	arguments := l.Args

@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Writes a release's CycloneDX SBOM.
 
-Usage: sbom.py runtime --target TARGET [--libraries FILE | --spc-cache CACHE] RUNTIME
+Usage: sbom.py runtime --target TARGET [--libraries FILE | --spc-cache CACHE] [--component NAME=VERSION]... RUNTIME
        sbom.py merge --name NAME --version VERSION --runtime-components FILE...
            [--site SITE_JSON] --output FILE SYFT...
 
 runtime prints, as JSON, a list holding the report of the runtime executable
-that release target TARGET packs: the FrankenPHP, PHP, Caddy and SQLite releases
-its --version names, each PHP extension it loads, and the C libraries PHP names,
+that release target TARGET packs: the FrankenPHP, PHP, Caddy, SQLite and oxipng
+releases its --version names, each PHP extension it loads, and the C libraries PHP names,
 each with its version. FILE is the report of runtime/builder/runtime-libraries.sh,
-whose linked libraries join the list when PHP names no release of them. CACHE,
+whose linked libraries join the list when PHP names no release of them. Each
+--component adds a library that the runtime ships and reports nowhere. CACHE,
 static-php-cli's download record, gives Windows the same list. syft
 reads none of them from a release file, which carries the runtime compressed
 inside the launcher.
@@ -50,6 +51,8 @@ REPORTED = {
     "Caddy": lambda v: {"type": "library", "name": "github.com/caddyserver/caddy/v2", "version": f"v{v}",
                         "purl": f"pkg:golang/github.com/caddyserver/caddy/v2@v{v}"},
     "SQLite": lambda v: {"type": "library", "name": "SQLite", "version": v, "cpe": cpe("sqlite", "sqlite", v)},
+    "oxipng": lambda v: {"type": "application", "name": "oxipng", "version": v,
+                         "purl": f"pkg:cargo/oxipng@{v}"},
 }
 
 
@@ -278,6 +281,7 @@ def main():
     runtime.add_argument("--target", required=True)
     runtime.add_argument("--libraries", type=Path)
     runtime.add_argument("--spc-cache", type=Path)
+    runtime.add_argument("--component", action="append", default=[])
     runtime.add_argument("runtime")
     merged = commands.add_parser("merge")
     merged.add_argument("--name", required=True)
@@ -290,7 +294,9 @@ def main():
     if args.command == "runtime":
         records = [line.split() for line in args.libraries.read_text().splitlines()] if args.libraries else \
             spc_records(args.spc_cache) if args.spc_cache else []
-        json.dump([{"target": args.target, "components": runtime_components(args.runtime, records)}], sys.stdout, indent=2)
+        shipped = [library_component(*component.split("=", 1)) for component in args.component]
+        json.dump([{"target": args.target, "components": runtime_components(args.runtime, records) + shipped}],
+                  sys.stdout, indent=2)
         print()
     else:
         args.output.write_text(json.dumps(merge(args), indent=2) + "\n")

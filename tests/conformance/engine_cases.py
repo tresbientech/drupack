@@ -74,6 +74,43 @@ if (isset($_GET['drupack-proxy-case'])) {
 """
 
 
+BUILDER = Path(__file__).resolve().parents[2] / "runtime" / "builder"
+# Runs each image tool by bare name with the command line of its processor in
+# imageapi_optimize_binaries, which a site points at the tool: optipng's for oxipng.
+# It prints per tool the PATH entry that holds it, the exit status, and whether the
+# file shrank with every decoded pixel kept.
+IMAGE_TOOLS_PROBE = r"""
+$dir = sys_get_temp_dir() . '/drupack-image-tools-' . getmypid();
+mkdir($dir);
+$image = imagecreatetruecolor(64, 64);
+for ($x = 0; $x < 64; $x++) for ($y = 0; $y < 64; $y++) imagesetpixel($image, $x, $y, imagecolorallocate($image, $x * 4, $y * 4, 128));
+imagepng($image, "$dir/in.png", 0);
+copy("$dir/in.png", "$dir/out.png");
+imagejpeg($image, "$dir/in.jpg", 80);
+$pixels = function ($file) {
+    $decoded = imagecreatefromstring(file_get_contents($file));
+    imagepalettetotruecolor($decoded);
+    $all = '';
+    for ($x = 0; $x < 64; $x++) for ($y = 0; $y < 64; $y++) $all .= imagecolorat($decoded, $x, $y) . ',';
+    return $all;
+};
+$commands = [
+    'oxipng' => ['png', 'oxipng --quiet -o5 ' . escapeshellarg("$dir/out.png")],
+    'jpegtran' => ['jpg', escapeshellarg('jpegtran') . ' -copy none -optimize -progressive ' . escapeshellarg("$dir/in.jpg") . ' > ' . escapeshellarg("$dir/out.jpg")],
+];
+$report = [];
+foreach ($commands as $tool => [$type, $command]) {
+    foreach (explode(PATH_SEPARATOR, getenv('PATH')) as $path) if (is_file($path . '/' . $tool . (PHP_OS_FAMILY === 'Windows' ? '.exe' : ''))) break;
+    exec($command, $output, $status);
+    clearstatcache();
+    $report[$tool] = ['dir' => basename($path), 'status' => $status, 'smaller' => filesize("$dir/out.$type") < filesize("$dir/in.$type"), 'same' => $pixels("$dir/out.$type") === $pixels("$dir/in.$type")];
+}
+echo json_encode($report);
+array_map('unlink', glob("$dir/*"));
+rmdir($dir);
+"""
+
+
 class EngineExecutable(harness.ConformanceCase):
     PLATFORMS = (harness.LINUX, harness.MACOS, harness.WINDOWS)
     ENGINE = True
@@ -217,6 +254,20 @@ class EngineExecutable(harness.ConformanceCase):
         self.marker("engine-case-version.php", f"<?php {code}")
         port, log = self.start("release-variable", str(self.project))
         self.assertEqual(self.fetch(port, "/engine-case-version.php")[2], release, f"inspect {log}")
+
+    def test_php_runs_the_image_tools_from_path_in_a_command_and_in_a_request(self):
+        want = {tool: {"dir": "tools", "status": 0, "smaller": True, "same": True} for tool in ("oxipng", "jpegtran")}
+        command = self.engine_run("php", "-r", IMAGE_TOOLS_PROBE)
+        self.assertEqual((command.returncode, json.loads(command.stdout or "{}")), (0, want), command.stderr)
+        self.marker("engine-case-image-tools.php", "<?php " + IMAGE_TOOLS_PROBE)
+        port, log = self.start("image-tools", str(self.project))
+        self.assertEqual(json.loads(self.fetch(port, "/engine-case-image-tools.php")[2]), want, f"inspect {log}")
+        oxipng = (BUILDER / "oxipng.txt").read_text()
+        release = next(line.split()[1] for line in oxipng.splitlines() if line.startswith("release "))
+        self.assertEqual(self.engine_run("oxipng", "--version").stdout.strip(), f"oxipng {release}")
+        libraries = (BUILDER / "library-versions.txt").read_text()
+        release = next(line.split()[1] for line in libraries.splitlines() if line.startswith("libjpeg "))
+        self.assertIn(f"libjpeg-turbo version {release} ", self.engine_run("jpegtran", "-version").stderr)
 
     def marker(self, relative, content):
         """Writes a file into the served docroot for the length of the test, with the

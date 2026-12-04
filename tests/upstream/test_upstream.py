@@ -32,9 +32,10 @@ spec.loader.exec_module(upstream)
 
 PINNED = [upstream.BUILDER_INPUTS, upstream.WINDOWS_BUILD, upstream.RELEASE_WORKFLOW, upstream.DOCKERFILE, *upstream.GO_MODS,
           upstream.LAUNCHER_SUM, upstream.CA_BUNDLE, "build/test/go-tests.sh", upstream.LIBRARY_VERSIONS,
-          upstream.EXTENSIONS_LIST, *upstream.EXTENSION_LISTS, upstream.SQLITE_PATCH, upstream.BRANCH_PINS]
+          upstream.EXTENSIONS_LIST, *upstream.EXTENSION_LISTS, upstream.SQLITE_PATCH, upstream.BRANCH_PINS,
+          upstream.OXIPNG_PINS]
 # Each source whose move starts a release, by its function in upstream.py.
-CARRIED = ("php", "composer", "frankenphp", "go", "ca_bundle", "sqlite", "libraries", "libaom")
+CARRIED = ("php", "composer", "frankenphp", "go", "ca_bundle", "sqlite", "libraries", "libaom", "oxipng")
 COMMIT = "c0ffee" * 6 + "c0ff"
 SPC_COMMIT = "5bc" * 13 + "5"
 TOOL_SHA = "70" * 32
@@ -706,6 +707,34 @@ class Bumper(unittest.TestCase):
             setattr(upstream, name, source(name))
         return upstream.bump(upstream.Summary(), {"pins": PINS, "libraries": {}} if answers is None else answers), ran[len(CARRIED):]
 
+    OXIPNG_ASSETS = {"x86_64-unknown-linux-musl.tar.gz": "a1", "aarch64-unknown-linux-musl.tar.gz": "a2",
+                     "aarch64-apple-darwin.tar.gz": "a3", "x86_64-pc-windows-msvc.zip": "a4"}
+
+    def serve_oxipng(self, release, assets):
+        """Lists `release` as oxipng's newest, with each of `assets` (a target's file, then a digest byte)."""
+        self.indexes[f"{upstream.OXIPNG_API}/releases?per_page=100"] = json.dumps(
+            [{"tag_name": tag, "draft": False, "prerelease": False} for tag in (f"v{release}", "v10.2.1", "v99.0.0")])
+        self.indexes[f"{upstream.OXIPNG_API}/releases/tags/v{release}"] = json.dumps({"assets": [
+            {"name": f"oxipng-{release}-{name}", "digest": "sha256:" + byte * 32} for name, byte in assets.items()]})
+
+    def test_a_newer_oxipng_rewrites_its_release_and_each_digest(self):
+        self.serve_oxipng("10.3.0", self.OXIPNG_ASSETS)
+        summary = self.run_bumper(upstream.oxipng)
+        self.assertEqual(summary.rows, [("oxipng", "10.2.1", "10.3.0", "bumped")])
+        self.assertEqual(summary.notes, ["MAJOR oxipng 99.0.0 is out, outside the 10 line"])
+        pins = self.text(upstream.OXIPNG_PINS)
+        self.assertIn("\nrelease 10.3.0\n", pins)
+        for name, byte in self.OXIPNG_ASSETS.items():
+            target, suffix = name.split(".", 1)
+            self.assertIn(f"\n{target} .{suffix} {byte * 32}\n", pins)
+
+    def test_an_oxipng_release_missing_an_asset_stops_the_run_before_the_pin_file(self):
+        before = self.text(upstream.OXIPNG_PINS)
+        self.serve_oxipng("10.3.0", dict(list(self.OXIPNG_ASSETS.items())[:-1]))
+        with self.assertRaises(SystemExit):
+            self.run_bumper(upstream.oxipng)
+        self.assertEqual(self.text(upstream.OXIPNG_PINS), before)
+
     def test_each_pin_the_executables_carry_brings_the_tools_and_modules_along(self):
         for name in CARRIED:
             with self.subTest(name):
@@ -715,7 +744,7 @@ class Bumper(unittest.TestCase):
         self.assertEqual(self.run_bump()[1], [])
 
     def test_the_libraries_moving_alone_take_the_gate_suite(self):
-        for moved in (("libraries",), ("sqlite",), ("libaom",), ("sqlite", "libraries")):
+        for moved in (("libraries",), ("sqlite",), ("libaom",), ("oxipng",), ("sqlite", "libraries")):
             with self.subTest(moved):
                 self.assertEqual(self.run_bump(*moved), ("gate", ["tools", "go_modules"]))
 

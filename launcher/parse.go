@@ -246,6 +246,8 @@ func parse(l Launch) (command, error) {
 		return command{word: "help"}, nil
 	case engine && word == "start":
 		return parseEngineStart(l.Invoked, rest)
+	case slices.Contains(toolWords, word):
+		return command{}, nil
 	case engine && slices.Contains(reservedWords, word):
 		return command{}, fmt.Errorf("%[1]s is not a command. A folder named %[1]s takes ./%[1]s.", word)
 	case engine:

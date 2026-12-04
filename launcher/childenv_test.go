@@ -14,6 +14,7 @@ import (
 
 func TestEnvKinds(t *testing.T) {
 	separator := string(os.PathListSeparator)
+	tools := filepath.FromSlash("/runtime/dir/tools")
 	launch := Launch{
 		Entry: "/runtime/dir/frankenphp", Application: "/cache/app", Name: "demo",
 		Parent: []string{"PATH=/bin", "DRUPACK_RUNTIME_OPEN=http://stale/", "DRUPACK_ADMIN_PASSWORD=inherited", "DRUPACK_RUNTIME_STATIC_ROOT=/stale", "DRUPACK_RUNTIME_TRUSTED_PROXIES=192.0.2.99"},
@@ -42,7 +43,7 @@ func TestEnvKinds(t *testing.T) {
 	laid := site
 	laid.SiteApp, laid.Bin, laid.Script, laid.CAFile, laid.Hub, laid.StaticRoot = "/data/app", "/data/app", "/data/app/vendor/drush/drush/drush.php", "/data/runtime/ca.pem", hub, "/data/static"
 	laidVariables := with(siteVariables, map[string]string{
-		"DRUPACK_RUNTIME_APP_DIR": "/data/app", "PATH": filepath.FromSlash("/data/app/bin") + separator + "/bin",
+		"DRUPACK_RUNTIME_APP_DIR": "/data/app", "PATH": filepath.FromSlash("/data/app/bin") + separator + tools + separator + "/bin",
 		"DRUPACK_DRUSH_SCRIPT": "/data/app/vendor/drush/drush/drush.php", "DRUPACK_CA_FILE": "/data/runtime/ca.pem",
 		"DRUPACK_MERCURE_PUBLISHER_SECRET": "publisher", "DRUPACK_MERCURE_SUBSCRIBER_SECRET": "subscriber", "DRUPACK_MERCURE_URL": hub.URL,
 		"DRUPACK_RUNTIME_STATIC_ROOT": "/data/static",
@@ -52,7 +53,7 @@ func TestEnvKinds(t *testing.T) {
 	watch := map[string]string{"DRUPACK_RUNTIME_STOP_RECORD": "/data/stop.json"}
 	folder := Facts{Launch: engine, CAFile: "/entry/ca.pem", Hub: hub, Bin: "/cache/app", Script: "/project/vendor/drush/drush/drush.php"}
 	folderVariables := map[string]string{
-		"PATH": filepath.FromSlash("/cache/app/bin") + separator + "/bin", "DRUPACK_DRUSH_SCRIPT": "/project/vendor/drush/drush/drush.php",
+		"PATH": filepath.FromSlash("/cache/app/bin") + separator + tools + separator + "/bin", "DRUPACK_DRUSH_SCRIPT": "/project/vendor/drush/drush/drush.php",
 		"DRUPACK_CA_FILE": "/entry/ca.pem", "DRUPACK_MERCURE_URL": hub.URL, "DRUPACK_ADMIN_PASSWORD": "inherited",
 	}
 	folderServing := folder
@@ -70,16 +71,16 @@ func TestEnvKinds(t *testing.T) {
 		lacks []string
 	}{
 		{"a reader's line runs the php on PATH", Facts{Launch: launch}, Reader,
-			map[string]string{"PATH": filepath.FromSlash("/cache/app/bin") + separator + "/bin"}, []string{"DRUPACK_RUNTIME_DATA_DIR"}},
+			map[string]string{"PATH": filepath.FromSlash("/cache/app/bin") + separator + tools + separator + "/bin"}, []string{"DRUPACK_RUNTIME_DATA_DIR"}},
 		{"the engine's reader line runs the php on PATH", Facts{Launch: engine}, Reader,
-			map[string]string{"PATH": filepath.FromSlash("/cache/app/bin") + separator + "/bin"}, []string{"DRUPACK_RUNTIME_APP_DIR"}},
+			map[string]string{"PATH": filepath.FromSlash("/cache/app/bin") + separator + tools + separator + "/bin"}, []string{"DRUPACK_RUNTIME_APP_DIR"}},
 		{"a site's check reads the typed inputs and no Site data", Facts{Launch: launch, Inputs: site.Inputs}, Operate,
-			map[string]string{"DRUPACK_ADMIN_PASSWORD": "typed", "DRUPACK_DATABASE": "mysql", "PATH": "/bin", "DRUPACK_RUNTIME_STATIC_ROOT": "/stale", "DRUPACK_RUNTIME_APP_DIR": "/cache/app"},
+			map[string]string{"DRUPACK_ADMIN_PASSWORD": "typed", "DRUPACK_DATABASE": "mysql", "PATH": tools + separator + "/bin", "DRUPACK_RUNTIME_STATIC_ROOT": "/stale", "DRUPACK_RUNTIME_APP_DIR": "/cache/app"},
 			[]string{"DRUPACK_RUNTIME_DATA_DIR", "DRUSH_OPTIONS_URI", "DRUPACK_DRUSH_SCRIPT"}},
 		{"a site's prepare reads the inputs over Site data", laid, Operate,
 			with(laidVariables, map[string]string{"DRUPACK_ADMIN_PASSWORD": "typed", "DRUPACK_DATABASE": "mysql"}), nil},
 		{"a login mint for a served site runs the release's Drush off PATH", Facts{Launch: launch, Data: site.Data, Files: site.Files, Scratch: site.Scratch, Host: site.Host, URL: site.URL, Script: "/cache/app/vendor/drush/drush/drush.php"}, Drush,
-			with(siteVariables, map[string]string{"PATH": "/bin", "DRUPACK_DRUSH_SCRIPT": "/cache/app/vendor/drush/drush/drush.php", "DRUPACK_RUNTIME_STATIC_ROOT": "/stale"}), nil},
+			with(siteVariables, map[string]string{"PATH": tools + separator + "/bin", "DRUPACK_DRUSH_SCRIPT": "/cache/app/vendor/drush/drush/drush.php", "DRUPACK_RUNTIME_STATIC_ROOT": "/stale"}), nil},
 		{"a site's drush keeps the inherited password and reads no typed input", laid, Drush,
 			with(laidVariables, map[string]string{"DRUPACK_ADMIN_PASSWORD": "inherited", "DRUPACK_RUNTIME_OPEN": "http://stale/"}), []string{"DRUPACK_DATABASE"}},
 		{"a site's export reads what its drush reads", laid, Export,
@@ -92,11 +93,11 @@ func TestEnvKinds(t *testing.T) {
 		{"an engine server reads the trusted proxies", folderProxied, Server,
 			map[string]string{"DRUPACK_RUNTIME_TRUSTED_PROXIES": "127.0.0.1,10.0.0.0/8"}, nil},
 		{"the engine's check reads the reader's environment", Facts{Launch: engine}, Operate,
-			map[string]string{"PATH": "/bin", "DRUPACK_ADMIN_PASSWORD": "inherited"}, []string{"DRUPACK_RUNTIME_APP_DIR", "DRUPACK_DRUSH_SCRIPT"}},
+			map[string]string{"PATH": tools + separator + "/bin", "DRUPACK_ADMIN_PASSWORD": "inherited"}, []string{"DRUPACK_RUNTIME_APP_DIR", "DRUPACK_DRUSH_SCRIPT"}},
 		{"the engine's drush reads the last start's bundle and hub", folder, Drush, folderVariables, []string{"DRUPACK_RUNTIME_DATA_DIR", "DRUPACK_RUNTIME_APP_DIR"}},
 		{"the engine's export reads what its drush reads", folder, Export, folderVariables, nil},
 		{"the engine's core call leads PATH and names no Drush", Facts{Launch: engine, Bin: "/cache/app"}, Drush,
-			map[string]string{"PATH": filepath.FromSlash("/cache/app/bin") + separator + "/bin"}, []string{"DRUPACK_DRUSH_SCRIPT"}},
+			map[string]string{"PATH": filepath.FromSlash("/cache/app/bin") + separator + tools + separator + "/bin"}, []string{"DRUPACK_DRUSH_SCRIPT"}},
 		{"an engine server with no page drops the inherited one and keeps the password", folderServing, Server,
 			with(watch, map[string]string{"DRUPACK_ADMIN_PASSWORD": "inherited", "DRUPACK_CA_FILE": "/entry/ca.pem"}),
 			[]string{"DRUPACK_RUNTIME_OPEN", "DRUPACK_RUNTIME_ALIAS", "DRUPACK_DRUSH_SCRIPT"}},
@@ -194,5 +195,13 @@ func TestEnvDeclared(t *testing.T) {
 				t.Errorf("%s %s emits %v, and environment.txt declares %v", mode, kind, got, want)
 			}
 		}
+	}
+}
+
+func TestPrependPathLeavesNoEmptyEntry(t *testing.T) {
+	e := environ{}
+	e.prependPath("/tools")
+	if got, _ := e.get("PATH"); got != "/tools" {
+		t.Errorf("PATH = %q, want /tools", got)
 	}
 }

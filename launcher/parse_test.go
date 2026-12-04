@@ -41,6 +41,9 @@ func TestParse(t *testing.T) {
 		{"php-cli goes to the runtime", []string{"SITE", "php-cli", "x.php"}, false, unset, command{}, ""},
 		{"the version flags go to the runtime", []string{"SITE", "--version"}, false, unset, command{}, ""},
 		{"a Node word is a Node word", []string{"SITE", "npm", "ci"}, false, unset, command{word: "node"}, ""},
+		{"a site's oxipng goes to the runtime's tools", []string{"SITE", "oxipng", "-o2", "x.png"}, false, unset, command{}, ""},
+		{"the engine's oxipng is a command, not a folder", []string{"drupack", "oxipng", "-o2", "x.png"}, true, unset, command{}, ""},
+		{"the engine's jpegtran is a command, not a folder", []string{"drupack", "jpegtran", "-optimize", "x.jpg"}, true, unset, command{}, ""},
 		{"the engine starts with no word", []string{"drupack"}, true, unset, command{word: "start", options: options{Listen: defaultListen}}, ""},
 		{"the engine starts a folder", []string{"drupack", "project"}, true, unset,
 			command{word: "start", target: "project", options: options{Listen: defaultListen}}, ""},
@@ -221,7 +224,7 @@ func TestHelpMatchesTheParserAndTheReference(t *testing.T) {
 			}
 		}
 	}
-	want := []string{"start", "stop", "status", "restart", "drush", "php", "node", "npm", "npx", "export", "trust", "clean"}
+	want := []string{"start", "stop", "status", "restart", "drush", "php", "node", "npm", "npx", "oxipng", "jpegtran", "export", "trust", "clean"}
 	if got := helpCommands(helpText(Launch{Name: "fixture-site"}, "dev")); !slices.Equal(got, want) {
 		t.Errorf("the site help lists %v, want %v", got, want)
 	}
@@ -290,7 +293,7 @@ func TestEngineHelpMatchesTheParserAndTheReference(t *testing.T) {
 			t.Errorf("docs/cli.md's engine section omits %s", name)
 		}
 	}
-	if want := []string{"start", "stop", "status", "restart", "drush", "dr", "composer", "php", "export", "trust", "clean", "self-update"}; !slices.Equal(names, want) {
+	if want := []string{"start", "stop", "status", "restart", "drush", "dr", "composer", "php", "export", "oxipng", "jpegtran", "trust", "clean", "self-update"}; !slices.Equal(names, want) {
 		t.Errorf("the engine help lists %v, want %v", names, want)
 	}
 	for _, name := range parserOptions(engineOptions) {

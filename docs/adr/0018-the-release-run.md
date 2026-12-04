@@ -55,7 +55,7 @@ This rule covers the push of the builder images:
 - A newer Composer release is written only after its `composer.phar.sig` verifies against a key that is kept in the repository.
 - A newer curl extract replaces `runtime/cacert.pem` once it matches curl's published SHA-256.
 - A newer major of a pin is never written. A library takes the release that matches the pattern of static-php-cli itself, and a newer major can be that release.
-- A candidate starts when something that the executables contain moves: PHP, Composer, FrankenPHP, Go, the CA bundle, SQLite, a library or libaom's tag. The run stops when none moves.
+- A candidate starts when something that the executables contain moves: PHP, Composer, FrankenPHP, Go, the CA bundle, SQLite, a library, libaom's tag or oxipng. The run stops when none moves.
 
 These rules cover the record of library sources:
 
@@ -83,7 +83,7 @@ These rules cover the other pins and the candidate:
 ### The candidate and the tag
 
 - The `upstream` job dispatches `release.yml` on every platform with `version`. The run is named `Release candidate VERSION`.
-- A bump that moves PHP, Composer, FrankenPHP, Go or the CA bundle runs the `full` suite. Every platform runs every case. A bump that moves SQLite, libraries or libaom alone runs `gate`, as a named version does. The docs pin, which every candidate moves, changes no suite. Under `gate`, Linux amd64, macOS arm64 and Windows amd64 run every case. Linux arm64 and Windows arm64 run the start cases.
+- A bump that moves PHP, Composer, FrankenPHP, Go or the CA bundle runs the `full` suite. Every platform runs every case. A bump that moves SQLite, libraries, libaom or oxipng alone runs `gate`, as a named version does. The docs pin, which every candidate moves, changes no suite. Under `gate`, Linux amd64, macOS arm64 and Windows amd64 run every case. Linux arm64 and Windows arm64 run the start cases.
 - The builds of the QA fixture and the host run the start cases. The test rows for Linux run the same file in full.
 - A release's `site` job calls `build.yml` on the fixture. A candidate's `demo` job dispatches `site-build.yml` at the candidate's branch. That run builds the latest release of the Drupacked Demo on the `dev-COMMIT` image of the candidate. Nothing waits for that run.
 

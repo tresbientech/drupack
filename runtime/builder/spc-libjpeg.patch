@@ -1,0 +1,13 @@
+diff --git a/src/Package/Library/libjpeg.php b/src/Package/Library/libjpeg.php
+index 06512aa..bac26cc 100644
+--- a/src/Package/Library/libjpeg.php
++++ b/src/Package/Library/libjpeg.php
+@@ -23,7 +23,7 @@ class libjpeg
+                 '-DENABLE_STATIC=ON',
+                 '-DENABLE_SHARED=OFF',
+                 '-DWITH_SYSTEM_ZLIB=ON',
+-                '-DWITH_TOOLS=OFF',
++                '-DWITH_TOOLS=ON',
+                 '-DWITH_TESTS=OFF',
+                 '-DWITH_SIMD=OFF',
+             )

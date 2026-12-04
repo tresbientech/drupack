@@ -20,9 +20,10 @@ Three builders compile PHP: Linux, macOS and Windows. Each must ship the extensi
 ### The Linux and macOS builders
 
 - `runtime/builder/builder-inputs.sh` pins the FrankenPHP commit, the PHP version and a commit of static-php-cli v3. `build/release/upstream.py` moves all three.
-- `runtime/builder/fetch-spc.sh` checks out that commit, verifies its hash and applies two patches. static-php-cli uses SQLite 3.45.2 and passes flags that newer releases reject. `spc-sqlite.patch` sets a current release, which the upstream run moves.
+- `runtime/builder/fetch-spc.sh` checks out that commit, verifies its hash and applies three patches. static-php-cli uses SQLite 3.45.2 and passes flags that newer releases reject. `spc-sqlite.patch` sets a current release, which the upstream run moves.
 - static-php-cli is third-party code. Every builder installs its Composer packages with `--no-scripts --no-plugins`, and it runs in no job that has a secret or pushes.
 - `spc-icu.patch` sets the name of the file that ICU publishes its source under since ICU 78. static-php-cli looks for the older name, which ends at 77.1.
+- `spc-libjpeg.patch` builds the tools of libjpeg-turbo, which the Unix recipe of static-php-cli turns off. The Windows recipe builds them by default.
 - static-php-cli compiles every other library from the file that `runtime/builder/library-versions.txt` records, with its release and SHA-256. The upstream run moves the file to each library's newest release. A release that was published after the last approved bump fails a build that downloads it.
 
 These rules cover the downloads and the checks on them:
@@ -34,11 +35,11 @@ These rules cover the downloads and the checks on them:
 These rules cover the branch pins and the macOS cache:
 
 - static-php-cli builds pthreads4w, libiconv-win, ext-yaml, libaom and libargon2 from a branch head. `runtime/builder/branch-pins.txt` pins each to a commit. A person moves each pin but libaom's, which the upstream run moves. `fetch-branch-pins.sh` checks out each commit. The build passes each checkout as `custom-local` to the download step of static-php-cli and to its build step, which downloads again.
-- `builder-tag.sh` digests the pins, both lists, the build scripts, both patches, the versions file, the checker and `branch-pins.txt` into a Linux image's tag. The pin checkouts enter the compile container alone, so the image has none.
+- `builder-tag.sh` digests the pins, both lists, the build scripts, the three patches, the versions file, the checker and `branch-pins.txt` into a Linux image's tag. The pin checkouts enter the compile container alone, so the image has none.
 - The macOS buildroot is cached under a key that hashes these inputs:
   - `build/macos/build.sh` and the pins
   - `fetch-spc.sh` with `fetch-commit.sh`, and `branch-pins.txt` with `fetch-branch-pins.sh`
-  - both patches, the versions file and the checker
+  - the three patches, the versions file and the checker
   - `extensions-list.sh` and both lists
 - A library release therefore builds a new image and a new buildroot.
 
@@ -60,6 +61,16 @@ These rules cover the caches of the Windows builder:
 - The release job caches the buildroot and the header folders of PHP's source, under a key that hashes every input of the compile. `build.ps1` writes a marker when the compile ends, and the job saves the cache once the marker exists.
 - The job also caches the checkouts of `branch-pins.txt`, under a key of the pin list and its two scripts. SourceForge, which serves pthreads4w, has served a web page in place of a download. The job fetches the checkouts only when both caches miss. It saves them before the compile, which builds them in place.
 - `.gitattributes` sets shell scripts, patches and `branch-pins.txt` to LF, and `fetch-commit.sh` turns `core.autocrlf` off in each checkout.
+
+### The image tools
+
+Every runtime has a `tools/` directory beside its entry executable, with `oxipng` and `jpegtran`:
+
+- `jpegtran` comes from the build of libjpeg-turbo that GD links, so it needs no pin of its own. Each build copies it from the build root.
+- `oxipng` comes from a release asset that `runtime/builder/oxipng.txt` pins with its SHA-256, one per target. A Linux runtime of either C library takes the static musl asset of its architecture.
+- The upstream run moves `oxipng.txt` to the newest release in its major, with the digest that GitHub gives each asset.
+- `oxipng.exe` imports `vcruntime140.dll`, which a Windows host can lack. `build.ps1` copies it from the Build Tools into `tools/`, and stops on an import of a DLL of the VC runtime that has no copy beside the file that imports it.
+- The launcher puts `tools/` on the `PATH` of every child, after the application's `bin/` and Bundled Node, and before the host's `PATH`.
 
 ### Trust store and php.ini
 

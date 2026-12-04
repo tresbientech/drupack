@@ -46,6 +46,16 @@ func TestPlanTurnsAVersionFlagIntoTheRuntimesWord(t *testing.T) {
 	}
 }
 
+func TestPlanRunsATool(t *testing.T) {
+	for _, word := range []string{"oxipng", "jpegtran"} {
+		got := Plan(Launch{Args: []string{"demo", word, "-o", "a file"}, Entry: "/runtime/dir/frankenphp"})
+		path := filepath.Join(filepath.FromSlash("/runtime/dir/tools"), word+exe)
+		if want := []string{path, "-o", "a file"}; got.Path != path || !slices.Equal(got.Args, want) {
+			t.Errorf("Plan(%s) = %q %q, want %q %q", word, got.Path, got.Args, path, want)
+		}
+	}
+}
+
 func TestPlanRunsNode(t *testing.T) {
 	bin := filepath.Join("node", "bin")
 	for _, word := range []string{"node", "npm", "npx"} {
@@ -64,6 +74,7 @@ func TestPlanRunsNode(t *testing.T) {
 
 func TestEnvReader(t *testing.T) {
 	path := string(os.PathListSeparator)
+	tools := filepath.FromSlash("/runtime/dir/tools")
 	for _, c := range []struct {
 		name  string
 		edit  func(*Launch)
@@ -122,7 +133,7 @@ func TestEnvReader(t *testing.T) {
 		{
 			name: "a file without Node puts the application's bin first on PATH",
 			edit: func(l *Launch) { l.Parent = []string{"PATH=/bin"} },
-			want: map[string]string{"PATH": filepath.FromSlash("/cache/app/bin") + path + "/bin"},
+			want: map[string]string{"PATH": filepath.FromSlash("/cache/app/bin") + path + tools + path + "/bin"},
 		},
 		{
 			name: "a file carrying Node puts it after the application's bin",
@@ -130,7 +141,7 @@ func TestEnvReader(t *testing.T) {
 				l.NodeBin = "/node/bin"
 				l.Parent = []string{"PATH=/bin"}
 			},
-			want: map[string]string{"PATH": filepath.FromSlash("/cache/app/bin") + path + "/node/bin" + path + "/bin"},
+			want: map[string]string{"PATH": filepath.FromSlash("/cache/app/bin") + path + "/node/bin" + path + tools + path + "/bin"},
 		},
 		{
 			name: "Windows finds PATH under any case",
@@ -139,7 +150,7 @@ func TestEnvReader(t *testing.T) {
 				l.NodeBin = "/node/bin"
 				l.Parent = []string{"Path=/bin", "phprc=/stale", "Drupack_CA_File=/proxy/bundle.pem"}
 			},
-			want:  map[string]string{"PATH": filepath.FromSlash("/cache/app/bin") + path + "/node/bin" + path + "/bin", "PHPRC": filepath.FromSlash("/runtime/dir"), "Drupack_CA_File": "/proxy/bundle.pem"},
+			want:  map[string]string{"PATH": filepath.FromSlash("/cache/app/bin") + path + "/node/bin" + path + tools + path + "/bin", "PHPRC": filepath.FromSlash("/runtime/dir"), "Drupack_CA_File": "/proxy/bundle.pem"},
 			lacks: []string{"Path", "phprc", "DRUPACK_CA_FILE"},
 		},
 		{

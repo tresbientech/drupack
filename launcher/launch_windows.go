@@ -17,6 +17,9 @@ import (
 
 const foldCase = true
 
+// exe is the suffix of an executable's file name.
+const exe = ".exe"
+
 // nodeFiles are each Node program's file: npm and npx are batch files.
 var nodeFiles = map[string]string{"node": "node.exe", "npm": "npm.cmd", "npx": "npx.cmd"}
 

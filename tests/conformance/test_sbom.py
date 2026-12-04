@@ -17,7 +17,7 @@ BRANCH_PINS = SCRIPT.parents[2] / "runtime" / "builder" / "branch-pins.txt"
 # report script prints. An empty library line names an extension it does not load.
 RUNTIME = """#!/bin/sh
 if [ "$1" = drupack-version ]; then
-    printf ' (drupack dev)\\nFrankenPHP 1.12.7\\nPHP 8.5.11\\nCaddy 2.11.4\\nSQLite %s\\n'
+    printf ' (drupack dev)\\nFrankenPHP 1.12.7\\nPHP 8.5.11\\nCaddy 2.11.4\\nSQLite %s\\noxipng 10.2.1\\n'
 else
     printf 'extension\\tCore\\t8.5.11\\nextension\\tmysqlnd\\tmysqlnd 8.5.11\\n'
     printf 'extension\\tZend OPcache\\t8.5.11\\nextension\\tapcu\\t5.1.28\\n'
@@ -56,17 +56,19 @@ class Sbom(unittest.TestCase):
         return path
 
     def test_runtime_lists_what_the_runtime_reports(self):
-        [report] = json.loads(self.sbom("runtime", "--target", "linux-amd64", self.runtime).stdout)
+        [report] = json.loads(self.sbom("runtime", "--target", "linux-amd64", "--component", "vcruntime140=14.44.35112.1",
+                                        self.runtime).stdout)
         self.assertEqual(report["target"], "linux-amd64")
         components = report["components"]
         self.assertEqual([(c["name"], c["version"]) for c in components], [
             ("FrankenPHP", "1.12.7"), ("PHP", "8.5.11"), ("github.com/caddyserver/caddy/v2", "v2.11.4"),
-            ("SQLite", "3.45.2"), ("ext-core", "8.5.11"), ("ext-mysqlnd", "8.5.11"),
+            ("SQLite", "3.45.2"), ("oxipng", "10.2.1"), ("ext-core", "8.5.11"), ("ext-mysqlnd", "8.5.11"),
             ("ext-zend-opcache", "8.5.11"), ("ext-apcu", "5.1.28"), ("OpenSSL", "3.6.5"),
-            ("libssh2", "1.11.1"), ("bzip2", "1.0.8"), ("libzip", "1.12.1")])
+            ("libssh2", "1.11.1"), ("bzip2", "1.0.8"), ("libzip", "1.12.1"), ("vcruntime140", "14.44.35112.1")])
         self.assertEqual(components[0]["purl"], "pkg:github/php/frankenphp@v1.12.7")
-        self.assertEqual(components[8]["cpe"], "cpe:2.3:a:openssl:openssl:3.6.5:*:*:*:*:*:*:*")
-        self.assertNotIn("cpe", components[11])
+        self.assertEqual(components[4]["purl"], "pkg:cargo/oxipng@10.2.1")
+        self.assertEqual(components[9]["cpe"], "cpe:2.3:a:openssl:openssl:3.6.5:*:*:*:*:*:*:*")
+        self.assertNotIn("cpe", components[12])
 
     def test_the_library_report_lists_the_records_on_the_link_line(self):
         pkgconfig = self.scratch / "buildroot" / "lib" / "pkgconfig"
@@ -101,7 +103,7 @@ class Sbom(unittest.TestCase):
                              "libssh2 9.9.9\nlibwebp 1.6.0\nlibwebpmux 1.6.0\nlibxslt 1.1.45\nnewlib 2.0\n")
         [report] = json.loads(self.sbom("runtime", "--target", "linux-amd64", "--libraries", libraries,
                                         self.runtime).stdout)
-        linked = report["components"][12:]
+        linked = report["components"][13:]
         self.assertEqual([(c["name"], c["version"]) for c in linked], [
             ("aom", "3.15.3"), ("nghttp3", "1.19.0"), ("libwebp", "1.6.0"), ("libxslt", "1.1.45"), ("newlib", "2.0")])
         self.assertEqual([c.get("cpe") for c in linked], [
@@ -122,7 +124,7 @@ class Sbom(unittest.TestCase):
             ("libsodium", "1.0.22-RELEASE"), ("bzip2", None), ("php-src", "8.5.13"), ("ext-apcu", "v5.1.28")]}
         local = {name: {"source": {"cache_type": "local"}} for name in ("pthreads4w", "libaom")}
         result = self.spc_cache(source | local | {"jom": {"source": None, "binary": {}}})
-        linked = json.loads(result.stdout)[0]["components"][12:]
+        linked = json.loads(result.stdout)[0]["components"][13:]
         self.assertEqual([(c["name"], c["version"]) for c in linked], [
             ("brotli", "1.2.1"), ("freetype", "2.15.0"), ("aom", pins["libaom"][3][1:]), ("libsodium", "1.0.22"),
             ("libpq", "18.7"), ("pthreads4w", pins["pthreads4w"][4])])
@@ -192,7 +194,7 @@ class Sbom(unittest.TestCase):
         sbom = json.loads(output.read_text())
         self.assertEqual(sbom["metadata"]["component"], {"type": "application", "name": "acme", "version": "2026.10.1"})
         self.assertEqual(sbom["specVersion"], "1.6")
-        self.assertEqual([(c["name"], c["version"]) for c in sbom["components"]][11:], [
+        self.assertEqual([(c["name"], c["version"]) for c in sbom["components"]][12:], [
             ("libzip", "1.12.1"), ("Node.js", "24.22.0"), ("github.com/spf13/cobra", "v1.9.1"),
             ("drupal/core", "11.4.10")])
 

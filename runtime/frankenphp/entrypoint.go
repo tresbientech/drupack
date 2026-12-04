@@ -69,6 +69,16 @@ func components() ([]string, error) {
 		"Caddy " + strings.TrimPrefix(caddyRelease, "v"),
 		"SQLite " + sqliteVersion,
 	}
+	executable, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	// The runtime's tools/ holds oxipng, whose --version prints "oxipng RELEASE".
+	oxipng, err := exec.Command(filepath.Join(filepath.Dir(executable), "tools", "oxipng"), "--version").Output()
+	if err != nil {
+		return nil, fmt.Errorf("tools/oxipng --version: %w", err)
+	}
+	lines = append(lines, strings.TrimSpace(string(oxipng)))
 	if site := os.Getenv("DRUPACK_RUNTIME_COMPONENTS"); site != "" {
 		lines = append(lines, strings.Split(site, "\n")...)
 	}

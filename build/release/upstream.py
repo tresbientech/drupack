@@ -66,6 +66,8 @@ WATCHER_RELEASES = "https://api.github.com/repos/e-dant/watcher/releases/tags/"
 # The Windows build downloads this file of a watcher release. The other builds compile the watcher.
 WATCHER_ASSET = "x86_64-pc-windows-msvc.tar"
 SQLITE_PATCH = "runtime/builder/spc-sqlite.patch"
+OXIPNG_PINS = "runtime/builder/oxipng.txt"
+OXIPNG_API = "https://api.github.com/repos/oxipng/oxipng"
 
 COMMIT = r"[0-9a-f]{40}"
 SHA256 = r"[0-9a-f]{64}"
@@ -92,6 +94,10 @@ COMPOSER_PIN = (r"^RUN wget -q -O /opt/composer\.phar https://getcomposer\.org/d
                 rf"    && echo '({SHA256})  /opt/composer\.phar' \| sha256sum -c -$")
 CA_DATE = r"^## Certificate data from Mozilla as of: (.+) GMT$"
 CA_PIN = rf"^# runtime/cacert\.pem comes from \S+, sha256\n# ({SHA256}), (\d+)$"
+# The lines of OXIPNG_PINS: the release, the asset address and each target's extension and digest.
+OXIPNG_RELEASE = r"^release (.+)$"
+OXIPNG_URL = r"^url (.+)$"
+OXIPNG_TARGET = rf"^(\S+) (\S+) ({SHA256})$"
 # The libaom line of BRANCH_PINS: its URL, its tag and the commit the tag names.
 LIBAOM_PIN = rf"^libaom all (\S+) (\S+) ({COMMIT})$"
 GO_REQUIREMENT = r"^\t(\S+) (v\S+)(?: // indirect)?$"
@@ -538,6 +544,31 @@ def libaom(summary):
         sys.exit(f"gitiles names {entry!r} for libaom {newest}, not a commit")
     rewrite(BRANCH_PINS, LIBAOM_PIN, url, newest, commit)
 
+def oxipng(summary):
+    """Moves OXIPNG_PINS to oxipng's newest release in its major line, with the digest GitHub gives
+    each target's asset. A release that lacks one writes nothing."""
+    current = read(OXIPNG_PINS, OXIPNG_RELEASE)
+    # GitHub's releases and digests are remote input.
+    versions = [release["tag_name"][1:] for release in json.loads(fetch(f"{OXIPNG_API}/releases?per_page=100"))
+                if not release["draft"] and not release["prerelease"] and STABLE_TAG.fullmatch(release["tag_name"])]
+    newest = newest_in_line(summary, "oxipng", current.split(".")[0], versions, current)
+    if not summary.moves("oxipng", current, newest):
+        return
+    assets = json.loads(fetch(f"{OXIPNG_API}/releases/tags/v{newest}"))["assets"]
+    digests = {asset["name"]: asset.get("digest") for asset in assets}
+    name = read(OXIPNG_PINS, OXIPNG_URL).rsplit("/", 1)[1].replace("RELEASE", newest)
+
+    def target(match):
+        asset = name.replace("TARGET", match[1]) + match[2]
+        digest = digests.get(asset)
+        if not isinstance(digest, str) or not re.fullmatch(rf"sha256:{SHA256}", digest):
+            sys.exit(f"oxipng {newest} gives {asset} the digest {digest!r}")
+        return f"{match[1]} {match[2]} {digest.removeprefix('sha256:')}"
+    file = ROOT / OXIPNG_PINS
+    text = re.sub(OXIPNG_TARGET, target, file.read_text(), flags=re.MULTILINE)
+    file.write_text(re.sub(OXIPNG_RELEASE, f"release {newest}", text, flags=re.MULTILINE))
+
+
 def bump(summary, answers):
     """Moves every pin, records the sources of `answers`, which probe gave, and returns the suite the candidate runs."""
     if not isinstance(answers, dict):
@@ -548,7 +579,7 @@ def bump(summary, answers):
     go(summary)
     ca_bundle(summary)
     # A move above changes PHP, FrankenPHP or the launcher on every platform, so it tests each in full.
-    # The libraries moving alone take the suite a named version takes.
+    # The libraries and oxipng moving alone take the suite a named version takes.
     suite = "full" if summary.moved() else "gate"
     sqlite(summary)
     # The probe runs third-party code, so its pins only confirm the ones this job picked.
@@ -556,6 +587,7 @@ def bump(summary, answers):
         sys.exit(f"the probe downloaded on the pins {answers.get('pins')!r}, and the bump picked {pins()!r}")
     libraries(summary, answers.get("libraries"))
     libaom(summary)
+    oxipng(summary)
     # upstream.yml releases when this script changed a file. No executable carries the check
     # tools, and the modules move too often to pay for a run on every platform each time.
     if summary.moved():

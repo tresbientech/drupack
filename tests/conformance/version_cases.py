@@ -8,7 +8,7 @@ import harness
 
 # A release the build reads from the runtime itself, such as 8.5.10.
 RELEASE = r"\d+(\.\d+)+"
-RUNTIME_COMPONENTS = ("FrankenPHP", "PHP", "Caddy", "SQLite")
+RUNTIME_COMPONENTS = ("FrankenPHP", "PHP", "Caddy", "SQLite", "oxipng")
 
 
 def carries_node():

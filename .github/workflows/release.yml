@@ -301,7 +301,7 @@ jobs:
             target=${artifact#runtime-artifacts/runtime-}
             mv "$artifact/out" "runtimes/$target"
           done
-          chmod +x runtimes/*/drupack
+          chmod +x runtimes/*/drupack runtimes/*/tools/*
           ls runtimes
           docker build --target job --build-arg RUNTIMES=release-runtimes --build-context release-runtimes=runtimes \
             --build-arg RUNTIME_COMPONENTS=release-runtime-components \
@@ -713,7 +713,7 @@ jobs:
           for libc in musl glibc; do
             mv "$RUNNER_TEMP/runtime-artifacts/runtime-linux-amd64-$libc/out" "$DRUPACK_QA_RUNTIMES/linux-amd64-$libc"
           done
-          chmod +x "$DRUPACK_QA_RUNTIMES"/*/drupack
+          chmod +x "$DRUPACK_QA_RUNTIMES"/*/drupack "$DRUPACK_QA_RUNTIMES"/*/tools/*
           bash build/test/qa.sh "$PHASE" 2>&1 | tee "$RUNNER_TEMP/qa.log"
 
       - name: Summarize the QA

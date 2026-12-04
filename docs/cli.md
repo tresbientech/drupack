@@ -53,6 +53,7 @@ drupack composer COMPOSER_COMMAND
 drupack export [DRUSH_OPTIONS]
 drupack php [-d KEY[=VALUE]]... SCRIPT [ARGUMENTS]
 drupack php [-d KEY[=VALUE]]... -r CODE [ARGUMENTS]
+drupack oxipng|jpegtran [ARGUMENTS]
 drupack clean [--dry-run]
 drupack self-update [--check]
 drupack trust [--uninstall]
@@ -64,7 +65,7 @@ drupack --version
 folder. It has no Site data and takes none of the site options. Its state is
 stored in the cache, keyed by the folder, so serving adds no file to the
 folder. `drupack --version` prints the versions of FrankenPHP, PHP, Caddy,
-SQLite and the Composer that it contains.
+SQLite, oxipng and the Composer that it contains.
 
 An option takes `--name value` or `--name=value`. A rejected value prints its
 reason on standard error and exits 1.
@@ -85,8 +86,9 @@ A second start on a folder that a server already serves hands over. It prints
 the served URL with the login link, the command that mints one or the install
 address. It then opens the browser and exits 0. With no terminal it exits 1.
 
-A first word that is no command is taken as `DIR`, so a folder named `start`
-or `stop` takes `./start`. `logs` is no command and is refused as `DIR`, so a
+A first word that is no command is taken as `DIR`, so a folder named `start`,
+`stop`, `oxipng` or `jpegtran` takes `./start`. Before 1.1.0, `drupack oxipng`
+and `drupack jpegtran` served the folder of that name. `logs` is no command and is refused as `DIR`, so a
 folder named `logs` takes `./logs`.
 
 `drupack status [DIR]` prints whether a server serves `DIR`, with its URL and
@@ -203,6 +205,9 @@ tracks the fix. A packaged site corrects the path itself.
 `drupack php` runs the bundled PHP, as [`php`](#php-node-npm-and-npx)
 describes.
 
+`drupack oxipng` and `drupack jpegtran` run the image optimizers, as
+[Image optimizers](#image-optimizers) describes.
+
 `drupack clean` removes the unpacked engine files, and the state of each folder
 where no server is running.
 
@@ -262,6 +267,38 @@ A packaged site that contains Bundled Node runs it as `node`, `npm` and `npx`,
 in the working directory. The server and `drush` find that Node first on
 `PATH`. A musl file contains no Node: each word exits 1 and prints the name of
 the glibc file. A site without Node reports each word as an unknown command.
+
+## Image optimizers
+
+Every runtime contains two optimizers that shrink a file with no loss:
+
+- `oxipng` for PNG files
+- `jpegtran` from libjpeg-turbo for JPEG files, the release that GD links
+
+`drupack oxipng`, `drupack jpegtran`, `SITE oxipng` and `SITE jpegtran` run
+them with their arguments unchanged, from the working directory. A `php` line,
+`drush`, `export` and the server find both on `PATH`, before a copy that the
+host has. An absolute path runs the copy of the host.
+
+jpegtran writes to standard output by default. Windows PowerShell 5.1 turns
+the output of `>` into text, which breaks the JPEG, so pass `-outfile FILE`
+there.
+
+The module Image Optimize Binaries (`imageapi_optimize_binaries`) runs them by
+their bare names:
+
+- The OptiPng processor runs `oxipng`: set its path to `oxipng`. oxipng takes
+  the levels 0 to 6, and level 7 exits with status 2.
+- The JpegTran processor runs `jpegtran`: set its path to `jpegtran`.
+
+A site that uses the bare names needs no change after an upgrade. The path of a
+runtime in the cache changes with each release, and Windows has no `which`.
+
+A WebP or AVIF derivative saves more than either optimizer. In one measurement
+on 2026-12-04, GD's AVIF was 44 to 54% smaller than GD's JPEG at equal PSNR,
+and GD's WebP was 37% smaller. The Convert effect of an image style writes
+those formats. oxipng cut a share card in PNG by 21% below GD's level 9, and
+jpegtran cut a GD JPEG at quality 80 by 8.7%.
 
 ## Site hosts
 
@@ -510,6 +547,7 @@ SITE export [OPTIONS] [DRUSH_OPTIONS]
 SITE php [-d KEY[=VALUE]]... SCRIPT [ARGUMENTS]
 SITE php [-d KEY[=VALUE]]... -r CODE [ARGUMENTS]
 SITE node|npm|npx [ARGUMENTS]
+SITE oxipng|jpegtran [ARGUMENTS]
 SITE clean [--dry-run]
 SITE --help
 SITE --version
@@ -521,8 +559,8 @@ SITE --version
 Any word that Drupack does not handle makes it print `Unknown command`.
 
 `--version` prints the release on its first line, with the C library on Linux.
-One line per component follows: FrankenPHP, PHP, Caddy, SQLite, Node when the
-file contains it, Drupal core and Drush.
+One line per component follows: FrankenPHP, PHP, Caddy, SQLite, oxipng, Node
+when the file contains it, Drupal core and Drush.
 
 ## Options
 

@@ -76,6 +76,9 @@ entry=drupack
 # file it finds here.
 rm -rf "$runtime"
 mkdir -p "$runtime"
+# drupack-version below runs tools/oxipng. strip would drop jpegtran's ad-hoc signature.
+bash "$repository/runtime/builder/fetch-oxipng.sh" "$runtime"
+install -m 0755 "$work/buildroot/bin/jpegtran" "$runtime/tools/jpegtran"
 
 cd frankenphp/caddy/frankenphp
 CGO_ENABLED=1 CGO_CFLAGS="$php_includes -DFRANKENPHP_VERSION=$frankenphp_version" CGO_LDFLAGS="$php_libraries" \

@@ -13,6 +13,7 @@ FrankenPHP: Go github.com/dunglas/frankenphp {}
 Go: Go stdlib {}
 SQLite: GIT https://github.com/sqlite/sqlite version-{}
 libaom: GIT https://aomedia.googlesource.com/aom {}
+oxipng: crates.io oxipng {}
 
 brotli: GIT https://github.com/google/brotli {}
 curl: GIT https://github.com/curl/curl {}

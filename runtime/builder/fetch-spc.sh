@@ -19,3 +19,5 @@ git -C "$directory" apply "$builder/spc-sqlite.patch"
 # ICU names its source file icu4c-VERSION-sources.tgz since 78, and static-php-cli
 # looks for the older name, which stops at 77.1.
 git -C "$directory" apply "$builder/spc-icu.patch"
+# The Unix recipe for libjpeg builds no tools. The runtimes carry its jpegtran.
+git -C "$directory" apply "$builder/spc-libjpeg.patch"

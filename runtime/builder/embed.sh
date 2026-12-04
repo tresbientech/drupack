@@ -86,10 +86,12 @@ if [ "${1:-}" = test ]; then
         -run "${2:?embed.sh test takes a test name}" -v ./frankenphp
 fi
 mkdir -p /out
+install -D -s -m 0755 /go/src/app/dist/buildroot/bin/jpegtran /out/tools/jpegtran
 # Beside /out, which the launcher packs: build/release/sbom.py reads this report.
 sh /build/runtime-libraries.sh /go/src/app/dist/buildroot "$php_libraries" >/runtime-libraries.txt
 "$GOROOT/bin/go" build -mod=readonly -buildmode=pie -tags="$build_tags" \
     -ldflags="-s -w -linkmode=external -extldflags '$linker_flags' -X 'main.version=${DRUPACK_ENGINE_VERSION:-dev}' -X 'main.libc=$libc' -X 'main.frankenphpVersion=$frankenphp_version' -X 'main.sqliteVersion=$sqlite_version' -X 'github.com/caddyserver/caddy/v2.CustomVersion=FrankenPHP $frankenphp_version PHP $($php_config --version) Caddy'" \
     -o /out/drupack ./frankenphp
+# drupack-version runs /out/tools/oxipng, which the Dockerfile fetched before this script.
 /out/drupack drupack-version
 

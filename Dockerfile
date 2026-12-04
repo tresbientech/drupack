@@ -42,6 +42,8 @@ COPY --from=extensions /php-extensions.txt /build/php-extensions.txt
 COPY runtime/frankenphp/entrypoint.go /go/src/app/caddy/frankenphp/drupack.go
 COPY runtime/frankenphp/watch/watch.go /go/src/app/caddy/frankenphp/drupack_watch.go
 COPY runtime/frankenphp/crtenv_other.go /go/src/app/caddy/frankenphp/drupack_crtenv_other.go
+COPY runtime/builder/oxipng.txt runtime/builder/fetch-oxipng.sh /build/
+RUN bash /build/fetch-oxipng.sh /out
 RUN bash /usr/local/bin/embed.sh
 COPY runtime/php.ini runtime/cacert.pem /out/
 
@@ -53,6 +55,8 @@ COPY --from=extensions /php-extensions.txt /build/php-extensions.txt
 COPY runtime/frankenphp/entrypoint.go /go/src/app/caddy/frankenphp/drupack.go
 COPY runtime/frankenphp/watch/watch.go /go/src/app/caddy/frankenphp/drupack_watch.go
 COPY runtime/frankenphp/crtenv_other.go /go/src/app/caddy/frankenphp/drupack_crtenv_other.go
+COPY runtime/builder/oxipng.txt runtime/builder/fetch-oxipng.sh /build/
+RUN bash /build/fetch-oxipng.sh /out
 RUN bash /usr/local/bin/embed.sh
 COPY runtime/php.ini runtime/cacert.pem /out/
 
