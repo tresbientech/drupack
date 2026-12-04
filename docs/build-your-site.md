@@ -169,7 +169,7 @@ each library. It prints each file that differs from
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/site" -v "$PWD/../runtimes:/runtimes" \
-    -w /site ghcr.io/tresbientech/drupack-build:1.0.0-rc15 \
+    -w /site ghcr.io/tresbientech/drupack-build:1.0.0-rc16 \
     drupack-build --site . --runtimes /runtimes --output dist
 ```
 
@@ -412,7 +412,7 @@ jobs:
       contents: write
       id-token: write
       attestations: write
-    uses: tresbientech/drupack/.github/workflows/build.yml@1.0.0-rc15
+    uses: tresbientech/drupack/.github/workflows/build.yml@1.0.0-rc16
     with:
       publish: true
     secrets:
@@ -439,7 +439,7 @@ it builds:
 ```yaml
     uses: tresbientech/drupack/.github/workflows/build.yml@main
     with:
-      runtime-release: 1.0.0-rc15
+      runtime-release: 1.0.0-rc16
 ```
 
 Inputs:
@@ -506,7 +506,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/tresbientech/drupack-build:1.0.0-rc15
+      image: ghcr.io/tresbientech/drupack-build:1.0.0-rc16
     defaults:
       run:
         shell: bash
@@ -570,10 +570,10 @@ that tag, because GitLab does not pass its ref to an included file.
 ```yaml
 include:
   - project: project/drupack
-    ref: 1.0.0-rc15
+    ref: 1.0.0-rc16
     file: ci/drupack.gitlab-ci.yml
     inputs:
-      version: 1.0.0-rc15
+      version: 1.0.0-rc16
       publish: true
 ```
 
@@ -595,7 +595,7 @@ The build is one command in the job image, from the site repository's root:
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/site" -w /site -e COMPOSER_AUTH \
-    ghcr.io/tresbientech/drupack-build:1.0.0-rc15 \
+    ghcr.io/tresbientech/drupack-build:1.0.0-rc16 \
     drupack-build --site . --output dist
 ```
 
