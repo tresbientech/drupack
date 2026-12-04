@@ -294,10 +294,10 @@ their bare names:
 A site that uses the bare names needs no change after an upgrade. The path of a
 runtime in the cache changes with each release, and Windows has no `which`.
 
-A WebP or AVIF derivative saves more than either optimizer. In one measurement
-on 2026-12-04, GD's AVIF was 44 to 54% smaller than GD's JPEG at equal PSNR,
-and GD's WebP was 37% smaller. The Convert effect of an image style writes
-those formats. oxipng cut a share card in PNG by 21% below GD's level 9, and
+A WebP or AVIF derivative saves more than either optimizer. A measurement on
+2026-12-04 compared the output of GD at equal PSNR. AVIF was 44 to 54% smaller
+than JPEG, and WebP was 37% smaller. The Convert effect of an image style
+writes those formats. oxipng cut a share card in PNG by 21% below GD's level 9.
 jpegtran cut a GD JPEG at quality 80 by 8.7%.
 
 ## Site hosts
