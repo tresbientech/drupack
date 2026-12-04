@@ -42,7 +42,7 @@ fi
 # FrankenPHP's craft.yml can fetch extensions from git branches, for a PHP the
 # build does not compile. Without the list, craft builds the sources
 # library-versions.txt records.
-awk '/^  custom-git:$/ {skip = 1; next} skip && /^    - / {next} {skip = 0; print}' \
+awk '/^  custom-git:$/ {skip = 1; next} skip && /^    (- |#)/ {next} {skip = 0; print}' \
     "$source/craft.yml" >"$work/craft.yml"
 mv "$work/craft.yml" "$source/craft.yml"
 
