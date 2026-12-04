@@ -56,12 +56,6 @@ COPY runtime/frankenphp/crtenv_other.go /go/src/app/caddy/frankenphp/drupack_crt
 RUN bash /usr/local/bin/embed.sh
 COPY runtime/php.ini runtime/cacert.pem /out/
 
-FROM scratch AS uncompressed
-COPY --from=runtime-musl /out/drupack /drupack
-
-FROM scratch AS uncompressed-gnu
-COPY --from=runtime-gnu /out/drupack /drupack
-
 # A builder image per libc and a PHP compile do not share a runner, so one runner
 # builds one runtime.
 FROM scratch AS runtime-musl-files
