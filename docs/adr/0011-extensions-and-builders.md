@@ -22,7 +22,7 @@ Three builders compile PHP: Linux, macOS and Windows. Each must ship the extensi
 - `runtime/builder/builder-inputs.sh` pins the FrankenPHP commit, the PHP version and a commit of static-php-cli v3. `build/release/upstream.py` moves all three.
 - `runtime/builder/fetch-spc.sh` checks out that commit, verifies its hash and applies three patches. static-php-cli uses SQLite 3.45.2 and passes flags that newer releases reject. `spc-sqlite.patch` sets a current release, which the upstream run moves.
 - static-php-cli is third-party code. Every builder installs its Composer packages with `--no-scripts --no-plugins`, and it runs in no job that has a secret or pushes.
-- `spc-icu.patch` sets the name of the file that ICU publishes its source under since ICU 78. static-php-cli looks for the older name, which ends at 77.1.
+- `spc-icu.patch` sets the name of the file that ICU publishes its source under since ICU 78. static-php-cli looks for the older name, which ends at 77.1. The patch also sets the address of the ICU archive for Windows.
 - `spc-libjpeg.patch` builds the tools of libjpeg-turbo, which the Unix recipe of static-php-cli turns off. The Windows recipe builds them by default.
 - static-php-cli compiles every other library from the file that `runtime/builder/library-versions.txt` records, with its release and SHA-256. The upstream run moves the file to each library's newest release. A release that was published after the last approved bump fails a build that downloads it.
 
@@ -51,7 +51,7 @@ These rules cover the builder image for Linux:
 ### The Windows builder
 
 - `build/windows/build.ps1` runs the same pinned static-php-cli on the runner, at the PHP and FrankenPHP pins of `builder-inputs.sh`. It compiles PHP and its libraries into one static library, and Drupack links FrankenPHP against it.
-- static-php-cli compiles no ICU on Windows. It links a prebuilt archive from static-php.dev, which that site replaces in place. `build.ps1` pins the archive's SHA-256 and checks it before the compile. A replaced archive stops the build, and a person moves the pin.
+- static-php-cli compiles no ICU on Windows. It links a prebuilt archive that static-php.dev builds again each week and replaces in place. The build downloads a copy from a release of `tresbientech/drupack-deps` on GitHub, so that the bytes stay the same. `build.ps1` pins the SHA-256 of that copy and checks it before the compile. For a new ICU release, a person adds a release there, then moves the address in `spc-icu.patch` and the pin.
 - The link passes the flags that the FrankenPHP link of static-php-cli passes on Windows. `build.ps1` has a copy, which follows static-php-cli when its pin moves. The conformance run on Windows checks it.
 - The file watcher is a DLL from its own release, pinned by URL and SHA-256. The other builders compile it.
 - PHP links the static C runtime, so `crtenv_windows.go` sets PHP's environment through cgo.

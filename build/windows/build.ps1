@@ -28,8 +28,9 @@ $extensionLibs = (@((& $bash $listScript (Join-Path $repository 'runtime\extensi
 # build/release/upstream.py moves both with the watcher line of library-versions.txt.
 $watcherUrl = 'https://github.com/e-dant/watcher/releases/download/0.14.5/x86_64-pc-windows-msvc.tar'
 $watcherSha256 = '43034cbb07252751246afab8880da74c0340429f1865fd5bd6ce7c17e83c104f'
-# static-php-cli links ICU from a zip static-php.dev replaces in place, and checks
-# no hash. This one holds ICU 79.1.
+# static-php-cli links ICU from a zip, and checks no hash. spc-icu.patch names a copy
+# in tresbientech/drupack-deps, because static-php.dev replaces its zip each week.
+# This one holds ICU 79.1.
 $icuSha256 = 'add5937b75ab64779c30ba93b61f916122c44a1ccaa798de09c3407a651702e0'
 
 function Assert-Sha256([string] $Path, [string] $Sha256) {

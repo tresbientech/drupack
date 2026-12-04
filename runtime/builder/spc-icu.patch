@@ -1,8 +1,8 @@
 diff --git a/config/pkg/lib/icu.yml b/config/pkg/lib/icu.yml
-index e42dcb6..7627019 100644
+index e42dcb6..24e1b70 100644
 --- a/config/pkg/lib/icu.yml
 +++ b/config/pkg/lib/icu.yml
-@@ -4,7 +4,7 @@ icu:
+@@ -4,10 +4,10 @@ icu:
      source:
        type: ghrel
        repo: unicode-org/icu
@@ -10,4 +10,8 @@ index e42dcb6..7627019 100644
 +      match: icu4c.+-sources\.tgz$
        prefer-stable: true
      binary:
-       windows-x86_64: { type: url, url: 'https://dl.static-php.dev/static-php-cli/deps/icu-static-windows-x64/icu-static-windows-x64.zip', extract: hosted }
+-      windows-x86_64: { type: url, url: 'https://dl.static-php.dev/static-php-cli/deps/icu-static-windows-x64/icu-static-windows-x64.zip', extract: hosted }
++      windows-x86_64: { type: url, url: 'https://github.com/tresbientech/drupack-deps/releases/download/icu-79.1/icu-static-windows-x64.zip', extract: hosted }
+     metadata:
+       license-files: ['@/icu.txt']
+       license: ICU
