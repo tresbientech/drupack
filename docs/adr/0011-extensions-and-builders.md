@@ -88,6 +88,6 @@ The platform facts sit in one Python file. The builder containers for Linux have
 
 PHP's own Windows build rebuilt its libraries with each PHP release, about every four weeks. It also tied a PHP minor move to a prebuilt DLL per extension. A compile on the runner builds Windows with the library releases that the other platforms use. ICU stays a prebuilt archive: static-php-cli has no Windows recipe for it.
 
-With the pinned spc commit, a rebuild compiles with the same tool. The v3 branch of static-php-cli has no tagged release. It publishes an unchecked nightly, so a commit pin with a hash check is the available control.
+With the pinned spc commit, a rebuild compiles with the same tool. static-php-cli publishes releases since 3.0.0, but FrankenPHP's static build runs the unchecked nightly of the v3 branch. The pin follows that branch, and a commit pin with a hash check is the available control.
 
 Bundling the CA file allows a release to reach updates.drupal.org on a host with no CA package. It does the same on Windows, where curl reads no system path. A published release has the bundle that it shipped with.

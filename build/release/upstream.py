@@ -48,8 +48,8 @@ EXTENSION_LISTS = ("runtime/extensions/php-extensions.txt", "runtime/extensions/
 
 PHP_RELEASES = "https://www.php.net/releases/index.php?json&version="
 FRANKENPHP_API = "https://api.github.com/repos/php/frankenphp"
-# static-php-cli v3 has no tagged release. Its branch head moves with each FrankenPHP
-# bump, since FrankenPHP's own builder runs that branch's nightly.
+# FrankenPHP's static build runs the nightly of static-php-cli's v3 branch, so each
+# FrankenPHP bump moves the pin to that branch's head, not to a release.
 SPC_BRANCH = "https://api.github.com/repos/crazywhalecc/static-php-cli/branches/v3"
 FRANKENPHP_RAW = "https://raw.githubusercontent.com/php/frankenphp"
 GO_RELEASES = "https://go.dev/dl/?mode=json&include=all"

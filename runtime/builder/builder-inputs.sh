@@ -6,7 +6,7 @@
 frankenphp_version=1.14.0
 frankenphp_commit=30c6bb778ebbb56d7dceb939993160210fba01b2
 php_version=8.5.13
-# static-php-cli v3 has no tagged release, so a commit of its v3 branch is the pin.
+# FrankenPHP's static build runs the nightly of static-php-cli's v3 branch, so a commit of that branch is the pin.
 spc_commit=c8eb4459cbdffdec9889a080000a5a7e97577504
 # The SHA-256 of the source archive: the sources that library-versions.txt records, as
 # static-php-cli downloaded them. fetch-sources.sh fetches it from tresbientech/drupack-deps.
