@@ -14,6 +14,6 @@ require (
 require (
 	github.com/cloudflare/circl v1.6.5 // indirect
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	howett.net/plist v1.0.1 // indirect
 )

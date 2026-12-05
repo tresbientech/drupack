@@ -3,11 +3,11 @@
 # build-builder.sh compiles the image from these values and builder-tag.sh
 # digests them, so a change reaches the image and its registry tag together.
 
-frankenphp_version=1.14.0
-frankenphp_commit=30c6bb778ebbb56d7dceb939993160210fba01b2
+frankenphp_version=1.14.1
+frankenphp_commit=5254154b4d361a40eb8ba938d7989e53b54fd1b7
 php_version=8.5.13
 # FrankenPHP's static build runs the nightly of static-php-cli's v3 branch, so a commit of that branch is the pin.
-spc_commit=c8eb4459cbdffdec9889a080000a5a7e97577504
+spc_commit=77517f0fbc1b1934cdab3ed9776c16b336984fe1
 # The SHA-256 of the source archive: the sources that library-versions.txt records, as
 # static-php-cli downloaded them. fetch-sources.sh fetches it from tresbientech/drupack-deps.
 sources_sha256=c627ea3ba4f4e8f98f290d7bbd008b9275de5c11c8f6145631cb6644003bca56
