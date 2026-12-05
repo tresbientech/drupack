@@ -20,7 +20,7 @@ Read before a change:
 
 ## Build
 
-Build on Linux `amd64` or `arm64` with Docker and BuildKit, Go, `php`, `python3` and `zstd`. Build the two builder images first. Each compiles PHP from source and takes over an hour. Docker stores them, so later builds reuse them. An image contains the library files that `runtime/builder/library-versions.txt` records. Build it again after a pin or that file moves. A build stops once a library releases a version past the file, so pull `main` first. The upstream run moves the file there.
+Build on Linux `amd64` or `arm64` with Docker and BuildKit, Go, `php`, `python3` and `zstd`. Build the two builder images first. Each compiles PHP from source and takes over an hour. Docker stores them, so later builds reuse them. An image contains the library files that `runtime/builder/library-versions.txt` records. Build it again after a pin or that file moves. The build downloads the recorded files from the source archive that `runtime/builder/builder-inputs.sh` pins, so a newer library release upstream changes nothing.
 
 ```sh
 bash runtime/builder/build-builder.sh musl drupack-builder-musl:local

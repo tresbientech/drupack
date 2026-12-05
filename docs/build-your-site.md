@@ -163,9 +163,10 @@ bash build/pack/site-runtimes.sh ../acme runtimes
 The script compiles the targets in `drupack.yml`, for this host's
 architecture only. The first run builds one builder image per C library, which
 takes 18 to 25 minutes each. A rerun with the same list reuses it. The build
-then takes the runtimes directory. The compile downloads the current release of
-each library. It prints each file that differs from
-`runtime/builder/library-versions.txt` in the engine checkout, without stopping.
+then takes the runtimes directory. The compile takes the libraries that
+`runtime/builder/library-versions.txt` records, from the source archive of the
+engine checkout. It downloads the sources of your extra extensions, and prints
+each one that the file lacks, without stopping.
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/site" -v "$PWD/../runtimes:/runtimes" \

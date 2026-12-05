@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 import urllib.error
@@ -504,7 +505,8 @@ class Bumper(unittest.TestCase):
 
     def libraries(self, summary):
         """Records what the probe downloads, as upstream.yml's two jobs do between them."""
-        upstream.libraries(summary, json.loads(json.dumps(upstream.probe()))["libraries"])
+        answers = json.loads(json.dumps(upstream.probe(self.tree / "sources.tar")))
+        upstream.libraries(summary, answers["libraries"], answers["sources"])
 
     def serve_spc(self, sources, recorded=""):
         """Stands in for static-php-cli's download. `sources` maps an artifact to its release (None for a fixed URL)
@@ -540,6 +542,8 @@ class Bumper(unittest.TestCase):
         summary = self.run_bumper(self.libraries)
         self.assertEqual(summary.rows, [("curl", "curl-8_22_0", "curl-8_23_0", "bumped"), ("zlib", "v1.4", "v1.4", "current")])
         self.assertEqual(self.text(upstream.LIBRARY_VERSIONS), record("curl", "curl-8_23_0", b"curl 8.23") + record("zlib", "v1.4", b"zlib"))
+        self.assertEqual(upstream.read(upstream.BUILDER_INPUTS, upstream.SOURCES_PIN),
+                         hashlib.sha256((self.tree / "sources.tar").read_bytes()).hexdigest())
         self.assertEqual(self.spc_calls[0][:6], ("download", f"--with-php={self.php}", "--for-packages=php-embed,ext-curl,ext-zlib,watcher",
                                                  "--source-only", "--no-alt", "--retry=5"))
         # Each branch pin the Linux build compiles, and none of the Windows build's alone.
@@ -552,6 +556,7 @@ class Bumper(unittest.TestCase):
         summary = self.run_bumper(self.libraries)
         self.assertEqual({row[3] for row in summary.rows}, {"current"})
         self.assertEqual(self.text(upstream.LIBRARY_VERSIONS), recorded)
+        self.assertEqual(self.text(upstream.BUILDER_INPUTS), (ROOT / upstream.BUILDER_INPUTS).read_text())
 
     def test_a_file_that_changed_under_its_release_shows_both_hashes(self):
         old, new = hashlib.sha256(b"zlib").hexdigest(), hashlib.sha256(b"zlib again").hexdigest()
@@ -587,7 +592,7 @@ class Bumper(unittest.TestCase):
             cache.write_text(cache.read_text().replace('"zlib.tar.gz"', '"../../zlib.tar.gz"'))
         upstream.run_spc = run_spc
         with self.assertRaises(SystemExit):
-            upstream.probe()
+            upstream.probe(self.tree / "sources.tar")
 
     def test_a_source_static_php_cli_no_longer_downloads_leaves_the_file_with_a_row(self):
         self.serve_spc({"zlib": ("v1.4", b"zlib")}, recorded=record("bzip2", "-", b"bz") + record("xz", "v5.8.4", b"xz")
@@ -604,10 +609,13 @@ class Bumper(unittest.TestCase):
                              ("zlib", {"release": "v" * 65}), ("zlib", {"file": "../../x"}), ("zlib", {"file": "a b"}),
                              ("zlib", {"sha256": "70" * 31}), ("zlib", {"sha256": "XY" * 32}), ("zlib", {"extra": "1"})):
             with self.subTest(name=name, change=change), self.assertRaises(SystemExit):
-                upstream.libraries(upstream.Summary(), {name: good | change})
+                upstream.libraries(upstream.Summary(), {name: good | change}, TOOL_SHA)
         for found in ([], None, "zlib", {"zlib": "v1.4"}):
             with self.subTest(found), self.assertRaises(SystemExit):
-                upstream.libraries(upstream.Summary(), found)
+                upstream.libraries(upstream.Summary(), found, TOOL_SHA)
+        for sources in (None, "70" * 31, "../" + TOOL_SHA):
+            with self.subTest(sources), self.assertRaises(SystemExit):
+                upstream.libraries(upstream.Summary(), {"zlib": good}, sources)
         self.assertEqual(self.text(upstream.LIBRARY_VERSIONS), record("zlib", "v1.3", b"zlib"))
 
     def test_a_source_new_to_the_file_reads_none(self):
@@ -781,11 +789,14 @@ class Bumper(unittest.TestCase):
         self.addCleanup(setattr, upstream, "bump", upstream.bump)
         upstream.bump = lambda summary, answers: self.fail("the probe bumped")
         printed = io.StringIO()
-        with mock.patch.object(sys, "argv", ["upstream.py", "--probe"]), contextlib.redirect_stdout(printed):
+        archive = self.tree / "sources.tar"
+        with mock.patch.object(sys, "argv", ["upstream.py", "--probe"]), mock.patch.dict(os.environ, {"SOURCES_ARCHIVE": str(archive)}), \
+                contextlib.redirect_stdout(printed):
             upstream.main()
         answers = json.loads(printed.getvalue())
         self.assertEqual(answers, {"pins": PINS, "libraries": {
-            "zlib": {"release": "v1.4", "file": "zlib.tar.gz", "sha256": hashlib.sha256(b"zlib").hexdigest()}}})
+            "zlib": {"release": "v1.4", "file": "zlib.tar.gz", "sha256": hashlib.sha256(b"zlib").hexdigest()}},
+            "sources": hashlib.sha256(archive.read_bytes()).hexdigest()})
         self.assertEqual(printed.getvalue().count("\n"), 1)
         self.assertEqual(self.text(upstream.LIBRARY_VERSIONS), "kept\n")
 
@@ -793,7 +804,7 @@ class Bumper(unittest.TestCase):
         self.serve_spc({"zlib": ("v1.4", b"zlib")})
 
         upstream.php = lambda summary: upstream.rewrite(upstream.BUILDER_INPUTS, upstream.PHP_PIN, "8.5.99")
-        answers = upstream.probe()
+        answers = upstream.probe(self.tree / "sources.tar")
         self.assertEqual(self.spc_calls[0][1], "--with-php=8.5.99")
         self.assertEqual(answers["pins"], PINS | {"php": "8.5.99"})
 
@@ -1204,6 +1215,23 @@ class GoPins(unittest.TestCase):
         pins[upstream.RELEASE_WORKFLOW] = upstream.read(upstream.RELEASE_WORKFLOW, upstream.GO_PIN)
         pins[upstream.DOCKERFILE] = upstream.read(upstream.DOCKERFILE, upstream.GO_IMAGE_PIN)[0]
         self.assertEqual(len(set(pins.values())), 1, pins)
+
+
+class Pack(unittest.TestCase):
+    def test_two_packs_of_one_folder_give_one_sha256_without_branch_pins(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            folder = Path(scratch) / "downloads"
+            folder.mkdir()
+            (folder / "zlib-1.3.tar.gz").write_bytes(b"zlib")
+            cache = {"zlib": {"source": {"cache_type": "archive", "filename": "zlib-1.3.tar.gz", "time": 1}, "binary": None},
+                     "libaom": {"source": {"cache_type": "local", "dirname": scratch, "time": 1}, "binary": None}}
+            (folder / ".cache.json").write_text(json.dumps(cache))
+            first = upstream.pack(folder, Path(scratch) / "first.tar")
+            os.utime(folder / "zlib-1.3.tar.gz", (12345, 12345))
+            self.assertEqual(upstream.pack(folder, Path(scratch) / "second.tar"), first)
+            with tarfile.open(Path(scratch) / "second.tar") as tar:
+                self.assertEqual(tar.getnames(), [".cache.json", "zlib-1.3.tar.gz"])
+                self.assertNotIn(scratch, tar.extractfile(".cache.json").read().decode())
 
 
 if __name__ == "__main__":

@@ -24,21 +24,24 @@ Three builders compile PHP: Linux, macOS and Windows. Each must ship the extensi
 - static-php-cli is third-party code. Every builder installs its Composer packages with `--no-scripts --no-plugins`, and it runs in no job that has a secret or pushes.
 - `spc-icu.patch` sets the name of the file that ICU publishes its source under since ICU 78. static-php-cli looks for the older name, which ends at 77.1. The patch also sets the address of the ICU archive for Windows.
 - `spc-libjpeg.patch` builds the tools of libjpeg-turbo, which the Unix recipe of static-php-cli turns off. The Windows recipe builds them by default.
-- static-php-cli compiles every other library from the file that `runtime/builder/library-versions.txt` records, with its release and SHA-256. The upstream run moves the file to each library's newest release. A release that was published after the last approved bump fails a build that downloads it.
+- static-php-cli compiles every other library from the file that `runtime/builder/library-versions.txt` records, with its release and SHA-256. The upstream run moves the file to each library's newest release.
+- static-php-cli downloads the newest release of each library, so the records alone check a build and do not pin it. Each build therefore starts from the source archive: a tar file of the recorded files, with the cache of static-php-cli. The archive is an asset of the release `sources` in `tresbientech/drupack-deps`, named by its SHA-256. `builder-inputs.sh` pins that SHA-256.
+- `runtime/builder/fetch-sources.sh` downloads the archive, checks the SHA-256 and unpacks it into the downloads folder. static-php-cli then downloads no recorded source. On Linux, `spc craft` still downloads `php-src` again, by the version of the pin.
+- A tag builds as long as its archive exists, so nobody deletes an asset of that release. The archive also has the source of every library that a release links.
 
 These rules cover the downloads and the checks on them:
 
-- Each build downloads `php-embed`, the extensions and the libraries with `--for-packages` and `--no-alt`, the set that the upstream run records. It runs `runtime/builder/check-downloads.php` after `spc download` and again after the compile, which downloads what its own options miss.
-- The checker stops the build on a source with no line in `library-versions.txt`, another file name or other bytes. It skips branch pins, binaries, and the toolchain sources `llvm-compiler-rt` and `re2c`. A site build with its own extensions downloads the libraries' current releases, so its checker prints each difference and the build goes on.
+- Each build unpacks the source archive, then downloads `php-embed`, the extensions and the libraries with `--for-packages` and `--no-alt`, the set that the upstream run records. It runs `runtime/builder/check-downloads.php` after `spc download` and again after the compile, which downloads what its own options miss.
+- The checker stops the build on a source with no line in `library-versions.txt`, another file name or other bytes. It skips branch pins, binaries, and the toolchain sources `llvm-compiler-rt` and `re2c`. A site build with its own extensions downloads their sources from upstream, so its checker prints each difference and the build goes on.
 - The Linux build removes the `custom-git` list from FrankenPHP's `craft.yml`. That list fetches extensions from git branches for a PHP that the build does not compile.
 
 These rules cover the branch pins and the macOS cache:
 
 - static-php-cli builds pthreads4w, libiconv-win, ext-yaml, libaom and libargon2 from a branch head. `runtime/builder/branch-pins.txt` pins each to a commit. A person moves each pin but libaom's, which the upstream run moves. `fetch-branch-pins.sh` checks out each commit. The build passes each checkout as `custom-local` to the download step of static-php-cli and to its build step, which downloads again.
-- `builder-tag.sh` digests the pins, both lists, the build scripts, the three patches, the versions file, the checker and `branch-pins.txt` into a Linux image's tag. The pin checkouts enter the compile container alone, so the image has none.
+- `builder-tag.sh` digests the pins, both lists, the build scripts, the three patches, the versions file, the checker and `branch-pins.txt` into a Linux image's tag. The pin checkouts and the source archive enter the compile container alone, so the image has neither.
 - The macOS buildroot is cached under a key that hashes these inputs:
   - `build/macos/build.sh` and the pins
-  - `fetch-spc.sh` with `fetch-commit.sh`, and `branch-pins.txt` with `fetch-branch-pins.sh`
+  - `fetch-spc.sh` with `fetch-commit.sh`, `branch-pins.txt` with `fetch-branch-pins.sh`, and `fetch-sources.sh`
   - the three patches, the versions file and the checker
   - `extensions-list.sh` and both lists
 - A library release therefore builds a new image and a new buildroot.

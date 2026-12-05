@@ -55,6 +55,8 @@ cp "$directory/check-downloads.php" "$directory/library-versions.txt" "$source/"
 pins=$(bash "$directory/fetch-branch-pins.sh" linux "$work/branch-pins")
 custom=$'\t\t''line="  custom-local: [\"frankenphp:${CURRENT_DIR}\"]"'
 grep -qxF "$custom" "$source/build-static.sh" || { printf 'build-static.sh has no line %s\n' "$custom" >&2; exit 1; }
+# build-static.sh runs static-php-cli from dist, so the sources enter the compile container there.
+bash "$directory/fetch-sources.sh" "$work/dist/downloads"
 entries=$(for name in $(cut -d: -f1 <<<"$pins"); do printf ', \\"%s:${CURRENT_DIR}/branch-pins/%s\\"' "$name" "$name"; done)
 script=$(<"$source/build-static.sh")
 printf '%s\n' "${script/"$custom"/"${custom%']"'}$entries]\""}" >"$source/build-static.sh"
@@ -119,6 +121,7 @@ docker create --name "$container" --ulimit nofile=8192:8192 \
     "$tag-toolchain" \
     ./spc-craft.sh
 docker cp "$work/branch-pins" "$container:/go/src/app/branch-pins"
+docker cp "$work/dist/." "$container:/go/src/app/dist"
 docker start --attach "$container"
 # docker cp nests a directory inside an existing one, so the stage starts empty.
 stage=$work/image

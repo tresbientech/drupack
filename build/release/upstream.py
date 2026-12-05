@@ -21,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import urllib.request
 from datetime import datetime
@@ -79,6 +80,7 @@ SPC_TARGET = "x86_64-linux-musl"
 PHP_PIN = r"^php_version=(.+)$"
 FRANKENPHP_PIN = r"^frankenphp_version=(.+)\nfrankenphp_commit=(.+)$"
 SPC_PIN = r"^spc_commit=(.+)$"
+SOURCES_PIN = r"^sources_sha256=(.+)$"
 GO_PIN = r"^  GO_VERSION: '(.+)'$"
 WATCHER_PIN = (rf"^\$watcherUrl = 'https://github\.com/e-dant/watcher/releases/download/(.+)/{re.escape(WATCHER_ASSET)}'\n"
                rf"\$watcherSha256 = '({SHA256})'$")
@@ -441,9 +443,10 @@ def windows_watcher(release):
     rewrite(WINDOWS_BUILD, WATCHER_PIN, release, digest.removeprefix("sha256:"))
 
 
-def probe():
-    """Picks the PHP, FrankenPHP and SQLite pins in this checkout, then downloads on them what the builds compile.
-    It runs third-party code, so upstream.yml calls it in a job that holds no secret and pushes nothing."""
+def probe(archive):
+    """Picks the PHP, FrankenPHP and SQLite pins in this checkout, then downloads on them what the builds compile,
+    and packs it into the tar file `archive`. It runs third-party code, so upstream.yml calls it in a job that holds
+    no secret and pushes nothing."""
     summary = Summary()
     php(summary)
     frankenphp(summary)
@@ -461,7 +464,8 @@ def probe():
         run_spc(spc, "download", f"--with-php={read(BUILDER_INPUTS, PHP_PIN)}", f"--for-packages={packages}", "--source-only",
                 "--no-alt", "--retry=5", *(f"--custom-local={name}:{empty}" for name in branch_pins))
         found = downloads(spc / "downloads")
-    return {"pins": picked, "libraries": found}
+        sources = pack(spc / "downloads", archive)
+    return {"pins": picked, "libraries": found, "sources": sources}
 
 
 def pins():
@@ -489,6 +493,23 @@ def downloads(folder):
     return found
 
 
+def pack(folder, archive):
+    """Packs the sources of static-php-cli's downloads folder `folder`, with their cache, into the tar file `archive`.
+    Equal sources give equal bytes, so a bump that runs again names the same candidate. Returns the SHA-256."""
+    # downloads() checked the entries. A local source is a branch pin, and its path is a scratch folder.
+    cache = {name: entry | {"source": entry["source"] | {"time": 0}}
+             for name, entry in sorted(json.loads((folder / ".cache.json").read_text()).items())
+             if entry["source"]["cache_type"] != "local"}
+    (folder / ".cache.json").write_text(json.dumps(cache, indent=1))
+    with tarfile.open(archive, "w") as tar:
+        for name in [".cache.json", *(entry["source"]["filename"] for entry in cache.values())]:
+            info = tar.gettarinfo(folder / name, name)
+            info.mtime, info.mode, info.uid, info.gid, info.uname, info.gname = 0, 0o644, 0, 0, "", ""
+            with open(folder / name, "rb") as file:
+                tar.addfile(info, file)
+    return hashlib.sha256(Path(archive).read_bytes()).hexdigest()
+
+
 def shown(record, hashed):
     """A record's release, or its file when it has none, with its SHA-256 prefix when `hashed`."""
     release, file, sha256 = record
@@ -496,12 +517,15 @@ def shown(record, hashed):
     return f"{label} (sha256:{sha256[:12]})" if hashed else label
 
 
-def libraries(summary, found):
-    """Records the release, file and SHA-256 of each source in `found`, which probe gave."""
+def libraries(summary, found, sources):
+    """Records the release, file and SHA-256 of each source in `found`, which probe gave, and pins `sources`,
+    the SHA-256 of the archive of those files, when a record moves."""
     recorded = {name: tuple(rest) for name, *rest in (line.split() for line in (ROOT / LIBRARY_VERSIONS).read_text().splitlines())}
     # static-php-cli named each artifact and its release, and fetched its file, in another job, so they are remote input.
     if not isinstance(found, dict):
         sys.exit(f"the probe found the sources {found!r}")
+    if not isinstance(sources, str) or not re.fullmatch(SHA256, sources):
+        sys.exit(f"the probe packed the sources as {sources!r}")
     records = {}
     for name, answer in sorted(found.items()):
         if (not ARTIFACT_WORD.fullmatch(name) or not isinstance(answer, dict) or answer.keys() != {"release", "file", "sha256"}
@@ -520,7 +544,11 @@ def libraries(summary, found):
     # The file changes, so a release starts, and this row says why.
     for name in sorted(recorded.keys() - records.keys()):
         summary.row(name, shown(recorded[name], False), "none", "removed")
-    (ROOT / LIBRARY_VERSIONS).write_text("".join(f"{name} {' '.join(record)}\n" for name, record in records.items()))
+    text = "".join(f"{name} {' '.join(record)}\n" for name, record in records.items())
+    # The upstream job uploads the archive when the pin moves, before the candidate's builders restore it.
+    if text != (ROOT / LIBRARY_VERSIONS).read_text():
+        (ROOT / LIBRARY_VERSIONS).write_text(text)
+        rewrite(BUILDER_INPUTS, SOURCES_PIN, sources)
 
 
 def libaom(summary):
@@ -585,7 +613,7 @@ def bump(summary, answers):
     # The probe runs third-party code, so its pins only confirm the ones this job picked.
     if answers.get("pins") != pins():
         sys.exit(f"the probe downloaded on the pins {answers.get('pins')!r}, and the bump picked {pins()!r}")
-    libraries(summary, answers.get("libraries"))
+    libraries(summary, answers.get("libraries"), answers.get("sources"))
     libaom(summary)
     oxipng(summary)
     # upstream.yml releases when this script changed a file. No executable carries the check
@@ -599,12 +627,14 @@ def bump(summary, answers):
 def main():
     parser = argparse.ArgumentParser(description="Moves the pins and prints a Markdown summary.")
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--probe", action="store_true", help="pick the pins in this checkout and print static-php-cli's answers as JSON")
+    mode.add_argument("--probe", action="store_true",
+                      help="pick the pins in this checkout, pack the sources into $SOURCES_ARCHIVE and print static-php-cli's answers as JSON")
     mode.add_argument("--answers", metavar="FILE", help="the answers --probe printed")
     parser.add_argument("--output", metavar="FILE", help="the file suite=NAME is appended to, a step's $GITHUB_OUTPUT")
     args = parser.parse_args()
     if args.probe:
-        print(json.dumps(probe()))
+        # upstream.yml on main runs the probe of the highest tag, and a tag before the source archive takes no argument.
+        print(json.dumps(probe(Path(os.environ["SOURCES_ARCHIVE"]))))
         return
     summary = Summary()
     suite = bump(summary, json.loads(Path(args.answers).read_text()))

@@ -87,7 +87,9 @@ try {
     # library compiles from its source release. It builds no ICU on Windows. The set is
     # the one upstream.py records, less what Windows leaves out.
     $packages = (@('php-embed') + ($extensions -split ',' | ForEach-Object { "ext-$_" }) + $extensionLibs) -join ','
-    php $spc download --with-php=$phpVersion --for-packages=$packages --prefer-binary=icu --no-alt --retry 5 @($branchPins | ForEach-Object { "--custom-local=$_" })
+    & $bash (Join-Path $repository 'runtime\builder\fetch-sources.sh') downloads
+    # The source archive holds ICU's source, which would count as ICU's download.
+    php $spc download --with-php=$phpVersion --for-packages=$packages --binary-only=icu --no-alt --retry 5 @($branchPins | ForEach-Object { "--custom-local=$_" })
     Assert-Sha256 'downloads\icu-static-windows-x64.zip' $icuSha256
     $checkDownloads = Join-Path $repository 'runtime\builder\check-downloads.php'
     php $checkDownloads downloads

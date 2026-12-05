@@ -111,9 +111,11 @@ class Sbom(unittest.TestCase):
             "cpe:2.3:a:webmproject:libwebp:1.6.0:*:*:*:*:*:*:*",
             "cpe:2.3:a:xmlsoft:libxslt:1.1.45:*:*:*:*:*:*:*", None])
 
-    def spc_cache(self, entries):
+    def spc_cache(self, entries, left_out=()):
         cache = self.scratch / ".cache.json"
         cache.write_text(json.dumps(entries))
+        built = [{"artifact": name} for name in entries if name not in left_out]
+        (self.scratch / "build-manifest.json").write_text(json.dumps({"packages": built}))
         return subprocess.run([sys.executable, SCRIPT, "runtime", "--target", "windows-amd64", "--spc-cache", cache,
                                self.runtime], capture_output=True, text=True)
 
@@ -123,7 +125,9 @@ class Sbom(unittest.TestCase):
             ("brotli", "v1.2.1"), ("freetype", "VER-2-15-0"), ("postgresql", "REL_18_7"), ("libssh2", "libssh2-1.11.1"),
             ("libsodium", "1.0.22-RELEASE"), ("bzip2", None), ("php-src", "8.5.13"), ("ext-apcu", "v5.1.28")]}
         local = {name: {"source": {"cache_type": "local"}} for name in ("pthreads4w", "libaom")}
-        result = self.spc_cache(source | local | {"jom": {"source": None, "binary": {}}})
+        # The source archive brings ncurses, which the build leaves out.
+        other = {"ncurses": {"source": {"version": "v6.5"}}}
+        result = self.spc_cache(source | local | other | {"jom": {"source": None, "binary": {}}}, left_out=other)
         linked = json.loads(result.stdout)[0]["components"][13:]
         self.assertEqual([(c["name"], c["version"]) for c in linked], [
             ("brotli", "1.2.1"), ("freetype", "2.15.0"), ("aom", pins["libaom"][3][1:]), ("libsodium", "1.0.22"),

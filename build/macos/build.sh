@@ -33,6 +33,7 @@ if [ ! -f "$work/buildroot/lib/libphp.a" ]; then
     pins=$(bash "$repository/runtime/builder/fetch-branch-pins.sh" macos "$work/branch-pins")
     download=() build=()
     while IFS= read -r pin; do download+=("--custom-local=$pin") build+=("--dl-custom-local=$pin"); done <<<"$pins"
+    bash "$repository/runtime/builder/fetch-sources.sh" downloads
     # static-php-cli's pre-built archives lag the libraries' own releases, so each
     # library compiles from its source release. The set is the one upstream.py records.
     "${spc[@]}" download --with-php="$php_version" --for-packages="php-embed,ext-${extensions//,/,ext-},$extension_libs" \

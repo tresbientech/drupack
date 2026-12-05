@@ -86,8 +86,19 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          answers=$(python3 build/release/upstream.py --probe)
+          answers=$(SOURCES_ARCHIVE="$RUNNER_TEMP/sources.tar" python3 build/release/upstream.py --probe)
           echo "answers=$answers" >>"$GITHUB_OUTPUT"
+
+      # The upstream job uploads it when a record moves. A tag before the source archive packs none.
+      - name: Keep the source archive for the upstream job
+        if: inputs.version == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: sources
+          path: ${{ runner.temp }}/sources.tar
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
 
   # Candidates build one at a time, and pending jobs wait in order. A run that waits for
   # approval has left the group, so it blocks no later run.
@@ -167,6 +178,24 @@ jobs:
           fi
           python3 build/release/pin-docs.py "$version"
           printf 'branch=%s\nversion=%s\n' "$branch" "$version" >>"$GITHUB_OUTPUT"
+
+      # The candidate's builders restore the archive, so it reaches drupack-deps before the candidate branch.
+      - name: Upload the source archive of moved records
+        if: steps.bump.outputs.branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPS_TOKEN: ${{ secrets.DRUPACK_DEPS_TOKEN }}
+        run: |
+          git diff --quiet -- runtime/builder/library-versions.txt && exit 0
+          sha=$(sed -n 's/^sources_sha256=//p' runtime/builder/builder-inputs.sh)
+          # A tag before the source archive pins none.
+          [ -n "$sha" ] || exit 0
+          gh run download "$GITHUB_RUN_ID" --name sources --dir "$RUNNER_TEMP/sources"
+          mv "$RUNNER_TEMP/sources/sources.tar" "$RUNNER_TEMP/sources/$sha.tar"
+          echo "$sha  $RUNNER_TEMP/sources/$sha.tar" | sha256sum --check --quiet
+          GH_TOKEN=$DEPS_TOKEN gh release view sources --repo tresbientech/drupack-deps --json assets --jq '.assets[].name' |
+            grep -qxF "$sha.tar" ||
+            GH_TOKEN=$DEPS_TOKEN gh release upload sources "$RUNNER_TEMP/sources/$sha.tar" --repo tresbientech/drupack-deps
 
       - id: decide
         name: Stop at a dry run or a failed candidate

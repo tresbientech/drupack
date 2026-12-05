@@ -11,7 +11,8 @@ releases its --version names, each PHP extension it loads, and the C libraries P
 each with its version. FILE is the report of runtime/builder/runtime-libraries.sh,
 whose linked libraries join the list when PHP names no release of them. Each
 --component adds a library that the runtime ships and reports nowhere. CACHE,
-static-php-cli's download record, gives Windows the same list. syft
+static-php-cli's download record, gives Windows the same list, for the packages that
+build-manifest.json beside it lists. syft
 reads none of them from a release file, which carries the runtime compressed
 inside the launcher.
 
@@ -171,11 +172,13 @@ def library_component(name, release):
 def spc_records(cache):
     """Each library static-php-cli built from source, with its release or, for a branch pin, its commit."""
     pins = {pin[0]: pin for pin in (line.split() for line in BRANCH_PINS.read_text().splitlines()) if pin[0][0] != "#"}
+    # The source archive brings the sources of every platform. build-manifest.json, beside the cache, lists the build's own.
+    built = {package["artifact"] for package in json.loads((cache.parent / "build-manifest.json").read_text())["packages"]}
     # static-php-cli writes the cache, so its entries are remote input.
     for name, entry in sorted(json.loads(cache.read_text()).items()):
         tag = pins[name][3] if name in pins else (entry["source"] or {}).get("version")
         # A fixed URL records no version, and PHP reports those libraries itself.
-        if not entry["source"] or not tag or name in ("php-src", "php-micro") or name.startswith("ext-"):
+        if name not in built or not entry["source"] or not tag or name in ("php-src", "php-micro") or name.startswith("ext-"):
             continue
         release = SPC_RELEASE.fullmatch(tag)
         if not release and name not in pins:

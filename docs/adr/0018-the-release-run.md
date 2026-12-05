@@ -40,7 +40,7 @@ These rules cover the release files and the SBOM:
 
 - A candidate with a version and every platform ends with `sbom` and `bundle`. `sbom` scans the executables and the macOS and Windows runtimes with syft, in a job that can attest nothing.
 - `bundle` needs `test`, `qa` and `sbom`. It writes the release files and the SBOM, and archives them as `release.tar`. It attests each file and the archive, then uploads the archive as `release`. No other job of `release.yml` can attest.
-- A Linux or macOS runtime's SBOM report adds the libraries that its link step lists, from their records in pkg-config. Each project gets one component. PHP's own report takes precedence where both list a library. A Windows report adds the releases of the source libraries from the download record of static-php-cli, which the compile saved.
+- A Linux or macOS runtime's SBOM report adds the libraries that its link step lists, from their records in pkg-config. Each project gets one component. PHP's own report takes precedence where both list a library. A Windows report adds the releases of the source libraries from the download record of static-php-cli, which the compile saved. It keeps the packages that `build-manifest.json` of static-php-cli lists, because the source archive also has the sources of other platforms.
 - The SBOM merge drops a scanned component that shares a name and version with a listed one, unless both have a `purl` and the two differ.
 
 This rule covers the push of the builder images:
@@ -68,6 +68,8 @@ These rules cover the `libraries` job and its record:
 - static-php-cli runs in the `libraries` job, which has no secret and whose token reads public content. The job first picks the PHP, FrankenPHP with static-php-cli, and SQLite pins in its own checkout. It then downloads on them with `--source-only --no-alt`, so that the record has the candidate's sources from their primary URLs.
 - The upstream job picks the same pins again, and stops unless they equal the pins on which the probe downloaded. A release that is published between the two jobs ends that night's run. The job takes the answers as data and checks each name, release, file and hash.
 - The file contains what the run downloaded. GitHub can serve a generated archive with new bytes under the same release. The next run then records the new hash, and its `bumped` row lists both hash prefixes. A candidate's compile stops on a source that the file lacks or whose bytes differ.
+- The `libraries` job also packs the downloaded files and their cache into the source archive, a tar file with fixed names, times and owners. Equal sources give equal bytes, so a run that starts again names the same candidate. The job keeps the archive as an artifact of the run.
+- When a record moves, the bump pins the archive's SHA-256 in `builder-inputs.sh`. Before it pushes the candidate branch, the upstream job uploads the archive to the release `sources` of `tresbientech/drupack-deps`. It checks the SHA-256 first, and uses the secret `DRUPACK_DEPS_TOKEN`, which writes to that repository alone. The candidate's builders then restore the archive.
 
 These rules cover the other pins and the candidate:
 

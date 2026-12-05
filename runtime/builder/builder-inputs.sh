@@ -8,6 +8,9 @@ frankenphp_commit=30c6bb778ebbb56d7dceb939993160210fba01b2
 php_version=8.5.13
 # static-php-cli v3 has no tagged release, so a commit of its v3 branch is the pin.
 spc_commit=c8eb4459cbdffdec9889a080000a5a7e97577504
+# The SHA-256 of the source archive: the sources that library-versions.txt records, as
+# static-php-cli downloaded them. fetch-sources.sh fetches it from tresbientech/drupack-deps.
+sources_sha256=c627ea3ba4f4e8f98f290d7bbd008b9275de5c11c8f6145631cb6644003bca56
 # FrankenPHP's static-builder.Dockerfile starts from packages-builder-rhel-8:latest.
 # Its images published after 2026-11-08 link libstdc++ dynamically, and ICU's
 # build tools then fail against RHEL 8's libstdc++.
