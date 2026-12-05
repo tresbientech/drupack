@@ -181,7 +181,7 @@ jobs:
 
       # The candidate's builders restore the archive, so it reaches drupack-deps before the candidate branch.
       - name: Upload the source archive of moved records
-        if: steps.bump.outputs.branch
+        if: steps.bump.outputs.branch && !inputs.dry_run
         env:
           GH_TOKEN: ${{ github.token }}
           DEPS_TOKEN: ${{ secrets.DRUPACK_DEPS_TOKEN }}
