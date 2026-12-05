@@ -3,11 +3,11 @@
 # build-builder.sh compiles the image from these values and builder-tag.sh
 # digests them, so a change reaches the image and its registry tag together.
 
-frankenphp_version=1.14.0
-frankenphp_commit=30c6bb778ebbb56d7dceb939993160210fba01b2
+frankenphp_version=1.14.1
+frankenphp_commit=5254154b4d361a40eb8ba938d7989e53b54fd1b7
 php_version=8.5.13
 # static-php-cli v3 has no tagged release, so a commit of its v3 branch is the pin.
-spc_commit=c8eb4459cbdffdec9889a080000a5a7e97577504
+spc_commit=77517f0fbc1b1934cdab3ed9776c16b336984fe1
 # FrankenPHP's static-builder.Dockerfile starts from packages-builder-rhel-8:latest.
 # Its images published after 2026-11-08 link libstdc++ dynamically, and ICU's
 # build tools then fail against RHEL 8's libstdc++.
