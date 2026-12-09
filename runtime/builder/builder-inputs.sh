@@ -10,7 +10,7 @@ php_version=8.5.13
 spc_commit=77517f0fbc1b1934cdab3ed9776c16b336984fe1
 # The SHA-256 of the source archive: the sources that library-versions.txt records, as
 # static-php-cli downloaded them. fetch-sources.sh fetches it from tresbientech/drupack-deps.
-sources_sha256=c627ea3ba4f4e8f98f290d7bbd008b9275de5c11c8f6145631cb6644003bca56
+sources_sha256=c10fdbe2965f7b1115c16c9a9bd2394ec73f993cd4eb03bf3841153ef7eeb7b7
 # FrankenPHP's static-builder.Dockerfile starts from packages-builder-rhel-8:latest.
 # Its images published after 2026-11-08 link libstdc++ dynamically, and ICU's
 # build tools then fail against RHEL 8's libstdc++.

@@ -1,6 +1,6 @@
 brotli v1.2.1 google-brotli-go-brotli-v1.2.1-0-gdb24a98.tar.gz faa6efa5345f2a63076190f5f6e63454a881fa03696271775a30d59de7cd6e91
 bzip2 - bzip2-1.0.8.tar.gz ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269
-curl curl-8_23_0 curl-8.23.0.tar.xz 8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5
+curl curl-8_24_0 curl-8.24.0.tar.xz fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174
 ext-apcu v5.1.28 apcu_apcu-v5.1.28.zip c519f3093a2242bdbb526d586ba43582a13896a0a7f03bdedfd2b996ca64c7e7
 ext-brotli 0.21.1 kjdev-php-ext-brotli-0.21.1-0-geaa63da.tar.gz 41a56eb0f4439d26bef77de7889451e1d4509df61aa44b0a84ca0a5d6ec32ca4
 ext-igbinary 3.2.17RC1 igbinary_igbinary-3.2.17RC1.zip 2f80a5ff6d798cd8d95d923d364a5a25e728b290633f141e27c2c5ef74f6c01b
@@ -33,7 +33,7 @@ ngtcp2 v1.26.0 ngtcp2-1.26.0.tar.xz 7804aa0fa1c39942ba322a90805824c37231f7675b08
 openssl openssl-4.1.1 openssl-4.1.1.tar.gz cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
 php-src 8.5.13 php-8.5.13.tar.xz 607602acaf0c3061818e9916ec44a058e8b3d43959a83862b9cd3ec7bf5b785f
 postgresql REL_18_7 postgres-postgres-REL_18_7-0-gf5c41f6.tar.gz b67c45c4d1fed213e0bc61ea0c353c52e48c01020cc815c8f42e853a57aa813b
-sqlite - sqlite-autoconf-3540100.tar.gz 926ef8d3eab93fbf6e06011901273eec076b25594a4e1cdadd50c987f4f6d64e
+sqlite - sqlite-autoconf-3550000.tar.gz 1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8
 watcher 0.14.5 e-dant-watcher-release-0.14.5-0-g06f84a1.tar.gz 7098217c78e6deb6ab92bc7b469e3d016ae82185bb2ff6cb2b7531ae4ef34e43
 xz v5.8.5 xz-5.8.5.tar.xz 753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2
 zlib v1.4 zlib-1.4.tar.gz 02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584

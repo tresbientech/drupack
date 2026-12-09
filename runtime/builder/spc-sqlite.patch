@@ -7,7 +7,7 @@ index 442629d..04cca9f 100644
    type: library
    artifact:
 -    source: 'https://www.sqlite.org/2024/sqlite-autoconf-3450200.tar.gz'
-+    source: 'https://www.sqlite.org/2026/sqlite-autoconf-3540100.tar.gz'
++    source: 'https://www.sqlite.org/2026/sqlite-autoconf-3550000.tar.gz'
      metadata:
        license-files: ['@/sqlite.txt']
        license: Unlicense

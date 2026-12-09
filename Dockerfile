@@ -18,7 +18,7 @@ ARG EXTENSIONS=engine-extensions
 # of either libc is tested where it was built.
 # build/release/upstream.py sets the tag to GO_VERSION in release.yml and the digest to
 # that tag's multi-platform index.
-ARG JOB_BASE=golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea
+ARG JOB_BASE=golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
 # act_runner starts JavaScript actions with the job container's own node.
 # docker buildx imagetools inspect node:24-bookworm-slim --format '{{.Manifest.Digest}}'
 ARG NODE_IMAGE=node:24-bookworm-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6
