@@ -153,7 +153,7 @@ A release delivers a new executable to readers, so a tool that no executable con
 
 A library fix once waited for the next PHP or FrankenPHP bump: six releases shipped libpq 18.6 after 18.7 existed. static-php-cli already resolves each library's newest release for the build, so the run queries it and has no list of its own. The run hashes each file that it downloads. So a build can fail on a file that differs from the file that the run recorded.
 
-The upstream job commits its working tree and pushes the candidate branch with its job token. The release job has the deploy key of the mirror and the drupal.org token. Third-party code that ran in the upstream job could edit a tracked file or push a branch. In its own job, a wrong answer can start a candidate and nothing else.
+Third-party code runs in the libraries job alone, which holds no secret. In its own job, a wrong answer can start a candidate and nothing else. The upstream job runs `go get` and `go mod tidy`, which run no module code. It commits its working tree and pushes the candidate branch with the deploy key of the mirror. GitHub refuses a job token's push of a branch whose workflow files differ from main's. A candidate on the last tag differs whenever main changed a workflow since that tag, or the bump moved a pin in `release.yml`. The release job has the deploy key and the drupal.org token.
 
 A tag publishes from a workflow of its own, so each graph shows one concern. A candidate shows no skipped publish job, and a tag no skipped build. The run that builds the files attests them, and the tag run verifies before it writes, so a release ships the files that were tested.
 

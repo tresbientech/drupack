@@ -110,11 +110,10 @@ jobs:
       queue: max
     # A release.yml run takes one hour, and a failed one runs its failed jobs again.
     timeout-minutes: 180
-    # The job's token pushes the candidate branch, which needs no workflow of its own,
-    # and dispatches release.yml on it.
+    # The job's token dispatches release.yml on the candidate branch.
     permissions:
       actions: write
-      contents: write
+      contents: read
     outputs:
       branch: ${{ steps.push.outputs.branch || steps.reused.outputs.branch }}
       version: ${{ steps.tested.outputs.version || steps.reused.outputs.version }}
@@ -263,20 +262,28 @@ jobs:
           EOF
           printf 'version=%s\nsha=%s\n' "$VERSION" "$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
 
+      # GitHub refuses a job token's push of a branch whose workflows differ from main's.
+      # A candidate on the last tag can differ, and no workflow runs on its push.
+      - name: Reach GitHub
+        if: steps.candidate.outputs.version
+        env:
+          DEPLOY_KEY_BASE64: ${{ secrets.MIRROR_DEPLOY_KEY_BASE64 }}
+        run: &reach |
+          umask 077
+          mkdir -p "$HOME/.ssh"
+          printf '%s' "$DEPLOY_KEY_BASE64" | base64 -d >"$HOME/.ssh/deploy"
+          printf 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n' >"$HOME/.ssh/known_hosts"
+          git config core.sshCommand "ssh -i $HOME/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+
       # The candidate branch never reaches drupal.org.
       - id: push
         name: Push the candidate branch
         if: steps.candidate.outputs.version
         env:
           BRANCH: ${{ steps.bump.outputs.branch }}
-          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          authorization=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)
-          # The runner masks the secret and not a value built from it.
-          echo "::add-mask::$authorization"
           # A cancelled run can leave its branch behind, and the next run of its bump owns it.
-          git -c "http.extraHeader=Authorization: Basic $authorization" \
-            push --force --quiet "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/$BRANCH"
+          git push --force --quiet "$GITHUB_REMOTE" "HEAD:refs/heads/$BRANCH"
           printf 'branch=%s\n' "$BRANCH" >>"$GITHUB_OUTPUT"
 
       - id: tested
@@ -385,12 +392,7 @@ jobs:
       - name: Reach GitHub
         env:
           DEPLOY_KEY_BASE64: ${{ secrets.MIRROR_DEPLOY_KEY_BASE64 }}
-        run: |
-          umask 077
-          mkdir -p "$HOME/.ssh"
-          printf '%s' "$DEPLOY_KEY_BASE64" | base64 -d >"$HOME/.ssh/deploy"
-          printf 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n' >"$HOME/.ssh/known_hosts"
-          git config core.sshCommand "ssh -i $HOME/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+        run: *reach
 
       # The tag goes first, so a main that moved on drupal.org since the candidate
       # holds back only its own copy of the bump. sync.yml copies drupal.org's refs to
