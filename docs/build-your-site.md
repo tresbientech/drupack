@@ -170,7 +170,7 @@ each one that the file lacks, without stopping.
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/site" -v "$PWD/../runtimes:/runtimes" \
-    -w /site ghcr.io/tresbientech/drupack-build:1.0.0-rc19 \
+    -w /site ghcr.io/tresbientech/drupack-build:1.0.0-rc20 \
     drupack-build --site . --runtimes /runtimes --output dist
 ```
 
@@ -413,7 +413,7 @@ jobs:
       contents: write
       id-token: write
       attestations: write
-    uses: tresbientech/drupack/.github/workflows/build.yml@1.0.0-rc19
+    uses: tresbientech/drupack/.github/workflows/build.yml@1.0.0-rc20
     with:
       publish: true
     secrets:
@@ -440,7 +440,7 @@ it builds:
 ```yaml
     uses: tresbientech/drupack/.github/workflows/build.yml@main
     with:
-      runtime-release: 1.0.0-rc19
+      runtime-release: 1.0.0-rc20
 ```
 
 Inputs:
@@ -507,7 +507,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/tresbientech/drupack-build:1.0.0-rc19
+      image: ghcr.io/tresbientech/drupack-build:1.0.0-rc20
     defaults:
       run:
         shell: bash
@@ -571,10 +571,10 @@ that tag, because GitLab does not pass its ref to an included file.
 ```yaml
 include:
   - project: project/drupack
-    ref: 1.0.0-rc19
+    ref: 1.0.0-rc20
     file: ci/drupack.gitlab-ci.yml
     inputs:
-      version: 1.0.0-rc19
+      version: 1.0.0-rc20
       publish: true
 ```
 
@@ -596,7 +596,7 @@ The build is one command in the job image, from the site repository's root:
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/site" -w /site -e COMPOSER_AUTH \
-    ghcr.io/tresbientech/drupack-build:1.0.0-rc19 \
+    ghcr.io/tresbientech/drupack-build:1.0.0-rc20 \
     drupack-build --site . --output dist
 ```
 

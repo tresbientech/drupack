@@ -42,7 +42,7 @@ env:
   # its own: this version must stay at or above the go line in FrankenPHP's
   # caddy/go.mod. Each go.mod here and the Dockerfile's golang image carry the same
   # version. build/release/upstream.py moves it to the newest patch and copies it there.
-  GO_VERSION: '1.27.4'
+  GO_VERSION: '1.27.5'
   # Go moves to the next entry after a "|" on any error, so a module fetch the
   # proxy drops mid-stream gets a second attempt. go.sum checks either answer.
   GOPROXY: https://proxy.golang.org|https://proxy.golang.org,direct

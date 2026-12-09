@@ -2,4 +2,4 @@
 // and never read this file. It lets `go test` build the watcher without FrankenPHP.
 module git.tresbien.tech/tresbientech/drupack/runtime/frankenphp/watch
 
-go 1.27.4
+go 1.27.5
