@@ -3,7 +3,6 @@ packed. build/test/variant-fixture.sh writes both; a build's own run skips the c
 without a route file, and the hub case on a site whose hub file leaves the debugger off."""
 
 import unittest
-from urllib.error import HTTPError
 
 import harness
 

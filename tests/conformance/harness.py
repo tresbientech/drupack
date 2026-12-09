@@ -105,7 +105,10 @@ def running_offline():
 
 def load_site(binary):
     """Reads the site.json a build writes beside the executable it packs."""
-    return json.loads((binary.parent / "site.json").read_text())
+    path = binary.parent / "site.json"
+    if not path.is_file():
+        raise SystemExit(f"{path} is missing: drupack-build writes it beside the executables that it packs.")
+    return json.loads(path.read_text())
 
 
 def ready_line():

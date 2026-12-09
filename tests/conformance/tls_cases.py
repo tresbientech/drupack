@@ -125,10 +125,10 @@ class TlsSources(harness.ConformanceCase):
         bundle.write_text("".join(Path(root).read_text() for root in trusted))
         return trusted_environment(tls_dir, bundle)
 
-    def start(self, root, trusted, mkcert=None, bind="127.0.0.1", answer="none"):
+    def start(self, root, trusted, mkcert=None, answer="none"):
         tls_dir = self.root.parent if root else self.case_dir / "tls"
         system = [self.root] if trusted else []
-        served = self.root if trusted and bind == "127.0.0.1" else None
+        served = self.root if trusted else None
         if mkcert is not None:
             served = mkcert.parent / "caroot" / "rootCA.pem"
             # `mkcert -install` puts its root in the system store.
@@ -138,7 +138,7 @@ class TlsSources(harness.ConformanceCase):
         if mkcert is not None:
             env["PATH"] = f"{mkcert}{os.pathsep}{env['PATH']}"
         site = harness.Site(harness.BINARY, self.case_dir / "site", root=served)
-        site.start(self.data, bind=bind, env=env)
+        site.start(self.data, env=env)
         self.addCleanup(site.stop)
         return site
 

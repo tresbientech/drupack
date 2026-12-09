@@ -1,6 +1,6 @@
 # Contributing to Drupack
 
-The canonical repository is the drupal.org project [`drupack`](https://git.drupalcode.org/project/drupack). GitHub has a copy that builds and publishes the executables, and takes no pull requests.
+The canonical repository is the drupal.org project [`drupack`](https://git.drupalcode.org/project/drupack). GitHub has a copy that builds and publishes the executables, and takes no pull requests. A `gh` command in a drupal.org checkout needs `-R tresbientech/drupack`, since the checkout has no GitHub remote.
 
 Read before a change:
 
@@ -20,11 +20,11 @@ Read before a change:
 
 ## Build
 
-Build on Linux `amd64` or `arm64` with Docker and BuildKit, Go, `php`, `python3` and `zstd`. Build the two builder images first. Each compiles PHP from source and takes over an hour. Docker stores them, so later builds reuse them. An image contains the library files that `runtime/builder/library-versions.txt` records. Build it again after a pin or that file moves. The build downloads the recorded files from the source archive that `runtime/builder/builder-inputs.sh` pins, so a newer library release upstream changes nothing.
+Build on Linux `amd64` or `arm64` with Docker and BuildKit, Go, `php`, `python3` and `zstd`. Build the two builder images first. Each compiles PHP from source and takes over an hour. Docker stores them, so later builds reuse them. An image contains the library files that `runtime/builder/library-versions.txt` records. A pin move or a change to that file gives the image a new tag, so build it again. The build downloads the recorded files from the source archive that `runtime/builder/builder-inputs.sh` pins, so a newer library release upstream changes nothing.
 
 ```sh
-bash runtime/builder/build-builder.sh musl drupack-builder-musl:local
-bash runtime/builder/build-builder.sh gnu drupack-builder-gnu:local
+bash runtime/builder/build-builder.sh musl "drupack-builder-musl:$(bash runtime/builder/builder-tag.sh musl)"
+bash runtime/builder/build-builder.sh gnu "drupack-builder-gnu:$(bash runtime/builder/builder-tag.sh gnu)"
 bash build/test/qa.sh
 ```
 

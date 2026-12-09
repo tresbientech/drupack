@@ -13,7 +13,7 @@ docker run --rm --ulimit nofile=8192:8192 \
     -v "$repository/launcher/internal/caddyfile/testdata:/rendered:ro" \
     -v drupack-adapt-modules:/root/go/pkg/mod \
     -e DRUPACK_ADAPT_FILES=/rendered \
-    "drupack-builder-$libc:local" bash -c '
+    "drupack-builder-$libc:$(bash "$repository/runtime/builder/builder-tag.sh" "$libc")" bash -c '
         set -euo pipefail
         mkdir -p /build
         cp /src/runtime/builder/builder-inputs.sh /src/runtime/extensions/php-extension-libs.txt /src/runtime/extensions/extensions-list.sh /src/runtime/extensions/php-extensions.txt /build/

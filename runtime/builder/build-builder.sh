@@ -105,6 +105,7 @@ if [ "$libc" = musl ]; then
     image_env="ENV SPC_TARGET=$spc_target"
     paths+=(opt/spc-pkgroot/zig)
 fi
+[ -n "${GITHUB_TOKEN:-}" ] || echo 'GITHUB_TOKEN is unset: static-php-cli may reach the GitHub limit of 60 anonymous API calls an hour.' >&2
 # build-static.sh reads GITHUB_TOKEN to raise its GitHub API rate limit. The
 # stopped container keeps it in its config, so the container goes on any exit,
 # after its static-php-cli logs are copied to WORK_DIRECTORY/spc-log. A run that

@@ -37,11 +37,14 @@ checkout=(-v "$PWD:/src" -v "$git_directory:$git_directory")
 # The job image carries both of this architecture's runtimes, so the build names
 # none. The chain tests the glibc file alone, so it packs no musl one.
 # DRUPACK_QA_RUNTIMES names a folder of built runtimes, one linux-ARCH-LIBC folder
-# each, which carry DRUPACK_ENGINE_VERSION. Without it the builder images build both.
-job_arguments=()
+# each, which carry DRUPACK_ENGINE_VERSION. Without it the builder images build both,
+# under the tag that builder-tag.sh prints for the pins of this checkout.
 if [ -n "${DRUPACK_QA_RUNTIMES:-}" ]; then
     job_arguments=(--build-arg RUNTIMES=release-runtimes --build-context "release-runtimes=$DRUPACK_QA_RUNTIMES"
         --build-arg "DRUPACK_ENGINE_VERSION=$DRUPACK_ENGINE_VERSION")
+else
+    job_arguments=(--build-arg "MUSL_BUILDER=drupack-builder-musl:$(bash runtime/builder/builder-tag.sh musl)"
+        --build-arg "GNU_BUILDER=drupack-builder-gnu:$(bash runtime/builder/builder-tag.sh gnu)")
 fi
 docker build --target job "${job_arguments[@]}" -t drupack-job .
 
