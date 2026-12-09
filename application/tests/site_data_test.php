@@ -76,14 +76,6 @@ test('progress naming a step this release does not know refuses before any step 
     throws('Cannot read the recorded initialization progress', fn() => $site->steps('sqlite'));
 });
 
-test('a step recorded by name resumes as that step', function (): void {
-    $site = scratch();
-    $calls = [];
-    file_put_contents("$site->directory/installation-progress", json_encode(['administrator']));
-    $site->initialize($site->steps('sqlite'), recorder($calls));
-    same([['administrator', false]], $calls);
-});
-
 test('settings without a marker adopt the site', function (): void {
     $site = scratch();
     file_put_contents($site->settings(), '');

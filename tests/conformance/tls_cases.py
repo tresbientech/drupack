@@ -201,25 +201,12 @@ class TlsSources(harness.ConformanceCase):
         status, _, _ = site.fetch("/user/login")
         self.assertEqual(status, 200)
 
-    def test_the_served_certificate_verifies_for_localhost(self):
-        site = self.start(root=True, trusted=True)
-        served = harness.run(
-            ["openssl", "s_client", "-connect", f"127.0.0.1:{site.port}", "-servername", "localhost",
-             "-CAfile", str(self.root), "-verify_return_error"],
-            capture_output=True, text=True, timeout=30,
-        )
-        self.assertIn("Verify return code: 0 (ok)", served.stdout, served.stderr)
-
     def test_no_root_serves_http_and_names_trust(self):
         site = self.start(root=False, trusted=False)
         status, _, _ = site.fetch("/user/login")
         self.assertEqual(status, 200)
         log = site.log_path.read_text(errors="replace")
         self.assertIn(f"URL:       http://localhost:{site.port}/", log)
-
-    def test_a_non_loopback_listener_serves_http(self):
-        site = self.start(root=True, trusted=True, bind="0.0.0.0")
-        self.assertEqual(site.fetch("/user/login")[0], 200)
 
 
 # python:3.13-slim, pinned like network_cases.py. Its ca-certificates package

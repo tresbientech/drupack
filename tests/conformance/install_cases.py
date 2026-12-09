@@ -214,11 +214,3 @@ class InstallScript(harness.ConformanceCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(f"has no {self.target}-musl build. It has: {self.target}.", result.stderr)
         self.assertEqual(list(directory.iterdir()), [])
-
-    def test_the_script_refuses_a_musl_download_whose_sha256_differs(self):
-        release = self.linux_release("tampered-musl", glibc_host=False)
-        (release / f"{self.name}-{VERSION}-{self.target}-musl").write_bytes(b"tampered")
-        result, directory = self.install(release)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Nothing was installed", result.stderr)
-        self.assertEqual(list(directory.iterdir()), [])

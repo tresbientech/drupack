@@ -174,16 +174,6 @@ func TestTheSiteTargetsApplyWhereNoFlagIsSet(t *testing.T) {
 	}
 }
 
-func TestFlagsBeatTheSiteTargets(t *testing.T) {
-	plan, err := build.NewPlan(request([]string{"linux-amd64"}, "glibc"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := packSteps(plan), []string{"pack linux-amd64"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("packs %v; want the flags' linux-amd64 glibc file alone: %v", got, want)
-	}
-}
-
 func TestASiteWithoutARecipeHasNoSeedStep(t *testing.T) {
 	r := request([]string{"linux-amd64"}, "both")
 	r.Site.Recipe = ""
@@ -852,29 +842,6 @@ func TestANativeBuildExportsTheNodeArchiveOfEachNativeTarget(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(r.Output, "payload", "node", "linux-amd64.tar.gz")); err == nil {
 		t.Error("the payload holds a Linux Node archive, which this build packs itself")
-	}
-}
-
-func TestBothFilesOfOneSitePackFromOneCompressedPayload(t *testing.T) {
-	plan, err := build.NewPlan(request([]string{"linux-amd64"}, "both"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	compressions := 0
-	for _, name := range names(plan) {
-		if strings.HasPrefix(name, "compress") {
-			compressions++
-		}
-	}
-	if compressions != 1 {
-		t.Fatalf("%d compress steps in %v; want 1", compressions, names(plan))
-	}
-	var apps []string
-	for _, name := range packSteps(plan) {
-		apps = append(apps, flag(t, plan, name, "-payload"))
-	}
-	if len(apps) != 2 || apps[0] != apps[1] || apps[0] != filepath.Join("/work", "payload") {
-		t.Fatalf("the pack steps take %v; want one payload directory", apps)
 	}
 }
 

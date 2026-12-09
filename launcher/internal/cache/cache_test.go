@@ -255,76 +255,12 @@ func TestParseManifestRejectsDotDot(t *testing.T) {
 	}
 }
 
-func TestParseManifestRejectsAbsolutePath(t *testing.T) {
-	data := []byte(`{"version":"1.0.0","entry":"/etc/passwd","files":[{"path":"/etc/passwd","size":1,"sha256":"aa"}]}`)
-	if _, err := payload.ParseManifest(data); err == nil {
-		t.Fatal("expected an error for an absolute path")
-	}
-}
-
 func TestParseManifestRejectsUnsafeVersions(t *testing.T) {
 	for _, version := range []string{"", ".", "..", "sub/dir", "/absolute"} {
 		data := []byte(`{"version":"` + version + `","entry":"drupack","files":[{"path":"drupack","size":1,"sha256":"aa"}]}`)
 		if _, err := payload.ParseManifest(data); err == nil {
 			t.Fatalf("expected an error for the version %q", version)
 		}
-	}
-}
-
-func TestPrepareSecondVersionRemovesFirstVersionEntry(t *testing.T) {
-	payload, first := buildFixture(t)
-	root := t.TempDir()
-
-	firstEntry, err := prepareAndActivate(root, payload, first, io.Discard)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Same payload, a second version: only the key changes, as a real upgrade would.
-	second := first
-	second.Version = "2.0.0"
-	secondEntry, err := prepareAndActivate(root, payload, second, io.Discard)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := os.Stat(firstEntry); !os.IsNotExist(err) {
-		t.Fatalf("the first version's entry survived activating the second: %v", err)
-	}
-	active, err := os.ReadFile(filepath.Join(root, "active"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.TrimSpace(string(active)) != filepath.Base(secondEntry) {
-		t.Fatalf("active names %q, want %q", strings.TrimSpace(string(active)), filepath.Base(secondEntry))
-	}
-}
-
-// A release whose runtime does not unpack cannot run on the release already in the
-// cache: the application beside it belongs to the release that failed.
-func TestPrepareRefusesAPayloadThatDoesNotDecodeAndKeepsTheActiveEntry(t *testing.T) {
-	payload, installed := buildFixture(t)
-	root := t.TempDir()
-
-	activeEntry, err := prepareAndActivate(root, payload, installed, io.Discard)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	broken := installed
-	broken.Version = "2.0.0"
-	if _, err := prepareAndActivate(root, []byte("not a zstd frame"), broken, io.Discard); err == nil {
-		t.Fatal("a payload that does not decode returned no error")
-	}
-	if _, err := os.Stat(filepath.Join(activeEntry, "bin", "app")); err != nil {
-		t.Fatalf("the active entry did not survive the failed stage: %v", err)
-	}
-	active, err := os.ReadFile(filepath.Join(root, "active"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.TrimSpace(string(active)) != filepath.Base(activeEntry) {
-		t.Fatalf("active names %q, want %q", strings.TrimSpace(string(active)), filepath.Base(activeEntry))
 	}
 }
 

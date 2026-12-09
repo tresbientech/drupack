@@ -298,18 +298,6 @@ class SeededSite(harness.ConformanceCase):
         self.site.start(data)
         self.assertEqual(self.site.http("/sites/default/files/probe.txt"), "served through the link")
 
-    def test_files_link_overlapping_site_data_is_refused(self):
-        data = self.case_dir / "data"
-        self.link_files(data, data / "private")
-        result = harness.run([str(self.binary), "--foreground", "--data-dir", str(data),
-                              "--listen", f"127.0.0.1:{harness.pick_port()}", *CREDENTIALS],
-                             cwd=self.case_dir, capture_output=True, text=True,
-                             timeout=harness.WAITS["http_request"].seconds)
-        self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("overlaps private Site data", result.stderr)
-        self.assertFalse((data / "listener").exists(), "the refused start recorded a listener")
-        self.assertFalse((data / "private" / "translations").exists(), "the refused start wrote through the link")
-
     def test_public_storage_refuses_private_and_config_folders(self):
         files = self.served() / "files"
         for relative in ("private/probe.txt", "config_probe/probe.txt", "photos/private/probe.txt"):

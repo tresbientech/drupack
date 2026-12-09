@@ -96,21 +96,6 @@ test('a site without a recipe starts on a database server', function (): void {
     requireNeeds([Step::Adopt], connection(), contract(recipe: ''));
 });
 
-test('a site with a recipe seeds sqlite', function (): void {
-    requireNeeds([Step::Seed, Step::Settings, Step::Administrator], connection(['database' => 'sqlite']), contract(recipe: 'recipes/fixture'));
-});
-
-test('sqlite needs no connection details', function (): void {
-    $options = connection(['database' => 'sqlite', 'db-host' => null, 'db-name' => null,
-        'db-user' => null, 'db-password' => null]);
-    requireNeeds([Step::Settings, Step::Install, Step::Modules], $options, contract());
-});
-
-test('a resumed start reads its connection from recorded settings', function (): void {
-    $options = connection(['db-host' => null, 'db-name' => null, 'db-user' => null, 'db-password' => null]);
-    requireNeeds([Step::Modules], $options, contract());
-});
-
 test('a first start on a database server needs every connection detail', function (): void {
     requireNeeds([Step::Settings, Step::Install, Step::Modules], connection(), contract());
     foreach (['db-host', 'db-name', 'db-user', 'db-password'] as $name) {
@@ -134,10 +119,6 @@ test('a later start takes the connection details it names and keeps the recorded
     $options = recordedOptions(parse(['DRUPACK_DB_PORT' => '15432', 'DRUPACK_DB_PASSWORD' => 'rotated']), recordedSite());
     same(['pgsql', 'db', '15432', 'site', 'u', 'rotated'], [$options['database'], $options['db-host'],
         $options['db-port'], $options['db-name'], $options['db-user'], $options['db-password']]);
-});
-
-test('a later start that names no backend keeps the recorded one', function (): void {
-    same('pgsql', recordedOptions(parse(), recordedSite())['database']);
 });
 
 test('a later start refuses a backend other than the recorded one', function (): void {

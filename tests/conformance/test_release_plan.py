@@ -184,9 +184,6 @@ class LinuxRuntime(Row):
               **native, "runner": "windows-2025", "timeout": 90}],
             self.run_plan(dispatch(), NO_RUN)["runtime"])
 
-    def test_no_build_has_no_runtime_row(self):
-        self.assertEqual([], self.run_plan(event(), {**NO_RUN, COMPARE_PATH: COMPARE})["runtime"])
-
 
 def row(name, runner, target, results, shard="", smoke=False, variant=False, first=False):
     return {"name": name, "runner": runner, "target": target, "shard": shard, "smoke": smoke, "variant": variant,

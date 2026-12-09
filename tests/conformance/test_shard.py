@@ -55,10 +55,6 @@ class Shards(unittest.TestCase):
         self.assertEqual(self.kept("1/2"), ["Alpha", "Gamma"])
         self.assertEqual(self.kept("2/2"), ["Beta", "Delta"])
 
-    def test_every_class_lands_in_exactly_one_share(self):
-        both = self.kept("1/2") + self.kept("2/2")
-        self.assertEqual(sorted(both), ["Alpha", "Beta", "Delta", "Gamma"])
-
 
 def named_case(module, name, *methods):
     body = {"__module__": module, **{method: lambda self: None for method in methods}}

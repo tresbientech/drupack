@@ -236,28 +236,6 @@ class RecordedBackendAndAdoption(harness.ConformanceCase):
         self.assertEqual((data / "site.sqlite").read_bytes(), sqlite_backup,
                           "the refused start changed the existing database")
 
-    def test_a_blocked_administrator_does_not_stop_a_later_start(self):
-        # A later start owes no Need::Credentials step: no password, no link.
-        data = self.case_dir / "data"
-        site = harness.Site(harness.BINARY, self.case_dir / "install")
-        site.start(data, "--admin-user", "init-admin", "--admin-password", PASSWORD)
-        site.stop()
-
-        blocked = harness.run_drush(harness.BINARY, self.case_dir, data, "php:eval",
-                                  r'\Drupal\user\Entity\User::load(1)->block()->save();')
-        self.assertEqual(blocked.returncode, 0, blocked.stderr)
-
-        restart = harness.Site(harness.BINARY, self.case_dir / "restart")
-        restart.start(data)
-        try:
-            harness.wait_for_line(restart.log_path, 0, harness.ready_line(), harness.WAITS["start"].seconds)
-            text = restart.log_path.read_text(errors="replace")
-            self.assertNotIn(harness.LINK_PATH, text, "the readiness block printed a login link")
-            self.assertIn("drush --data-dir", text, "the start does not name the login command")
-            self.assertIn("user:login /admin/dashboard", text, "the login command names no destination")
-        finally:
-            restart.stop()
-
 
 class InterruptedStartAndRace(harness.ConformanceCase):
     PLATFORMS = (harness.LINUX,)

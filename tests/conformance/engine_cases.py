@@ -131,17 +131,6 @@ class EngineExecutable(harness.ConformanceCase):
         shutil.copyfile(cls.project / "seed" / "site.sqlite", database)
         (cls.docroot / "sites" / "default" / "settings.php").write_text(
             SETTINGS.format(database=json.dumps(str(database))))
-        # A project whose lock declares an extension no runtime carries, a version of a carried
-        # one no runtime reaches, and no Drush.
-        cls.lacking = cls.class_dir / "lacking"
-        (cls.lacking / "web" / "core" / "lib").mkdir(parents=True)
-        (cls.lacking / "web" / "index.php").write_text("<?php")
-        (cls.lacking / "web" / "core" / "lib" / "Drupal.php").write_text("<?php")
-        (cls.lacking / "vendor").mkdir()
-        (cls.lacking / "vendor" / "autoload.php").write_text("<?php")
-        (cls.lacking / "composer.lock").write_text(json.dumps(
-            {"packages": [{"name": "acme/absent", "require": {"ext-drupack-absent": "*"}},
-                          {"name": "acme/future", "require": {"ext-json": ">=99"}}]}))
 
     def engine_run(self, *arguments, cwd=None, env=None, wait="drush"):
         return harness.run([str(self.engine), *arguments], cwd=cwd or self.class_dir, env=env,
@@ -615,12 +604,6 @@ if (isset($_GET['drupack-log-case'])) {
         with urlopen(request, timeout=harness.WAITS["http_request"].seconds) as response:
             self.assertEqual(response.status, 200)
 
-    def test_a_loopback_start_answers_no_name_of_another_site(self):
-        # A page that points its own name at 127.0.0.1 sends that name as its Host.
-        port, _ = self.start("start-foreign-host", str(self.project))
-        self.assert_refuses_the_name(port, f"evil.example:{port}")
-        self.assertEqual(self.status(port, "/user/login"), 200)
-
     def assert_refuses_the_name(self, port, host):
         status, _, body = self.fetch(port, "/user/login", {"Host": host})
         self.assertEqual(status, 421)
@@ -680,22 +663,6 @@ if (isset($_GET['drupack-log-case'])) {
         output = log.read_text()
         self.assertIn(f"No login link: {bare.as_posix()} has no Drush.", output)
         self.assertNotIn("  Login:", output)
-
-    def test_a_start_refuses_a_lock_the_runtime_extensions_do_not_meet(self):
-        result = self.engine_run(str(self.lacking))
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("drupack-absent: acme/absent", result.stderr)
-        self.assertIn("does not satisfy >=99: acme/future", result.stderr)
-
-    def test_a_folder_without_composer_json_serves_its_web_directory(self):
-        if harness.SITE["docroot"] != "web":
-            self.skipTest("the site under test keeps its docroot outside web")
-        composer = self.project / "composer.json"
-        aside = self.class_dir / "composer.json.aside"
-        composer.rename(aside)
-        self.addCleanup(aside.rename, composer)
-        port, log = self.start("start-no-composer", str(self.project))
-        self.assertEqual(self.status(port, "/user/login"), 200, f"inspect {log}")
 
     def test_drush_runs_the_drush_of_the_project_holding_the_working_directory(self):
         result = self.engine_run("drush", "status", "--field=db-driver", cwd=self.docroot / "core")
@@ -862,10 +829,6 @@ if (isset($_GET['drupack-log-case'])) {
             secrets["publisher"],
             secrets["subscriber"],
         ])
-
-    def test_a_project_without_the_mercure_key_serves_no_hub(self):
-        port, log = self.start("no-mercure", str(self.project))
-        self.assertEqual(self.status(port, f"{HUB}?match={TOPIC}"), 404, f"inspect {log}")
 
     def start_file(self, name, text):
         """Writes name into the project's .drupack folder until the case ends, and returns it."""

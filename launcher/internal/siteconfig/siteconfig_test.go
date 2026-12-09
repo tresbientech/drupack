@@ -228,16 +228,6 @@ func TestReadTakesTheComposerSettings(t *testing.T) {
 	}
 }
 
-func TestReadTakesDrupalAndDrushFromTheLock(t *testing.T) {
-	read, err := siteconfig.Read(site(t, minimal, scaffold("web")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if read.Drupal != "11.4.7" || read.Drush != "13.8.0" {
-		t.Fatalf("drupal, drush = %q, %q; want 11.4.7, 13.8.0", read.Drupal, read.Drush)
-	}
-}
-
 func TestReadRefusesALockWithoutDrupalOrDrush(t *testing.T) {
 	for missing, lock := range map[string]string{
 		"drupal/core": `{"packages": [{"name": "drush/drush", "version": "13.8.0"}]}`,

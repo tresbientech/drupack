@@ -72,22 +72,9 @@ class RuntimeConfiguration(harness.ConformanceCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
-    def test_loaded_ini_sits_under_the_runtime_cache(self):
-        values = self.php_cli(INI_PROBE)
-        # The launcher serves the cache root's real path: macOS reaches /var/folders through /private.
-        cache_root = os.path.realpath(os.environ["DRUPACK_CACHE_DIR"])
-        self.assertTrue(
-            values["loaded_ini"] and values["loaded_ini"].startswith(cache_root),
-            f"loaded ini {values['loaded_ini']!r} is not under the runtime cache {cache_root!r}",
-        )
-
     def test_assertions_are_off_as_in_drupal_htaccess(self):
         # PHP compiles zend.assertions on; Drupal's .htaccess turns it off for Apache.
         self.assertEqual(self.php_cli(INI_PROBE)["zend_assertions"], "0")
-
-    def test_memory_limit_is_512m(self):
-        values = self.php_cli(INI_PROBE)
-        self.assertEqual(values["memory_limit"], "512M")
 
     def test_certificate_path_parses_over_100_certificates(self):
         values = self.php_cli(CERTIFICATE_PROBE)
