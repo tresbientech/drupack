@@ -45,35 +45,26 @@ function stateFiles(SiteData $site): array
     ));
 }
 
-test('a finished site has no remaining steps', function (): void {
-    $site = scratch();
-    file_put_contents("$site->directory/site-installed", '');
-    same([], $site->steps('sqlite'));
+test('recorded state names the remaining steps, and the finished marker beats progress', function (): void {
+    foreach ([
+        'finished' => [['site-installed' => ''], 'sqlite', []],
+        'progress' => [['installation-progress' => json_encode(['modules'])], 'pgsql', [Step::Modules]],
+        'both' => [['site-installed' => '', 'installation-progress' => json_encode(['modules'])], 'pgsql', []],
+    ] as $label => [$files, $database, $steps]) {
+        $site = scratch();
+        foreach ($files as $name => $content) {
+            file_put_contents("$site->directory/$name", $content);
+        }
+        same($steps, $site->steps($database), $label);
+    }
 });
 
-test('recorded progress names the remaining steps', function (): void {
-    $site = scratch();
-    file_put_contents("$site->directory/installation-progress", json_encode(['modules']));
-    same([Step::Modules], $site->steps('pgsql'));
-});
-
-test('the finished marker beats recorded progress', function (): void {
-    $site = scratch();
-    file_put_contents("$site->directory/site-installed", '');
-    file_put_contents("$site->directory/installation-progress", json_encode(['modules']));
-    same([], $site->steps('pgsql'));
-});
-
-test('unreadable progress refuses', function (): void {
-    $site = scratch();
-    file_put_contents("$site->directory/installation-progress", 'not json');
-    throws('Cannot read the recorded initialization progress', fn() => $site->steps('sqlite'));
-});
-
-test('progress naming a step this release does not know refuses before any step runs', function (): void {
-    $site = scratch();
-    file_put_contents("$site->directory/installation-progress", json_encode(['settings', 'migrate']));
-    throws('Cannot read the recorded initialization progress', fn() => $site->steps('sqlite'));
+test('unreadable progress, or progress naming a step this release does not know, refuses', function (): void {
+    foreach (['not json', json_encode(['settings', 'migrate'])] as $progress) {
+        $site = scratch();
+        file_put_contents("$site->directory/installation-progress", $progress);
+        throws('Cannot read the recorded initialization progress', fn() => $site->steps('sqlite'));
+    }
 });
 
 test('settings without a marker adopt the site', function (): void {

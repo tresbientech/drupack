@@ -113,18 +113,6 @@ class DetachedCases(harness.ConformanceCase):
         self.assertEqual(stop.returncode, 0, f"{stop.stdout}{stop.stderr}")
         self.assertIn("stopped", stop.stdout)
 
-    def test_a_start_on_a_taken_port_exits_one_and_leaves_no_server(self):
-        holder = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        holder.bind(("127.0.0.1", self.port))
-        holder.listen(1)
-        try:
-            result = self._start()
-        finally:
-            holder.close()
-        self.assertEqual(result.returncode, 1)
-        self.assertIn(f"Another program is listening on 127.0.0.1:{self.port}", result.stderr)
-        self.assertIn("is not running", self._stop().stdout)
-
 
 class DetachedHandoverCases(harness.ConformanceCase):
     PLATFORMS = (harness.LINUX, harness.MACOS)

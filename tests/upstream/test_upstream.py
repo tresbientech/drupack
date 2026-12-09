@@ -344,17 +344,10 @@ class Bumper(unittest.TestCase):
         self.assertEqual(self.composer_pin(), "2.99.0")
         self.assertEqual(upstream.read(upstream.DOCKERFILE, upstream.COMPOSER_PIN)[1], hashlib.sha256(b"phar 2.99.0").hexdigest())
 
-    def test_a_composer_signed_by_another_key_stops_the_run_before_its_pins(self):
-        self.serve_composer("2.99.0", signer=self.stranger)
-        before = self.text(upstream.DOCKERFILE)
-        with self.assertRaises(SystemExit):
-            self.run_bumper(upstream.composer)
-        self.assertEqual(self.text(upstream.DOCKERFILE), before)
-
-    def test_a_malformed_composer_signature_stops_the_run_before_its_pins(self):
-        for sig in ('{"sha384": "not base64!"}', "{}", "not json"):
-            with self.subTest(sig=sig):
-                self.serve_composer("2.99.0", sig=sig)
+    def test_a_composer_signature_of_another_key_or_malformed_stops_the_run_before_its_pins(self):
+        for signature in ({"signer": self.stranger}, {"sig": '{"sha384": "not base64!"}'}, {"sig": "{}"}, {"sig": "not json"}):
+            with self.subTest(signature=signature):
+                self.serve_composer("2.99.0", **signature)
                 before = self.text(upstream.DOCKERFILE)
                 with self.assertRaises(SystemExit):
                     self.run_bumper(upstream.composer)
@@ -413,16 +406,10 @@ class Bumper(unittest.TestCase):
                 self.assertEqual(summary.rows[0][3], "current")
                 self.assertEqual(self.ca_pins(), before)
 
-    def test_a_ca_bundle_that_fails_its_checksum_stops_the_run_before_any_write(self):
+    def test_a_ca_bundle_that_fails_its_checksum_or_is_malformed_stops_the_run_before_any_write(self):
         before = self.ca_pins()
-        self.serve_ca(checksum="ab" * 32)
-        with self.assertRaises(SystemExit):
-            self.run_bumper(upstream.ca_bundle)
-        self.assertEqual(self.ca_pins(), before)
-
-    def test_a_malformed_ca_bundle_stops_the_run_before_any_write(self):
-        before = self.ca_pins()
-        cases = {"no certificate": {"roots": 0}, "no date": {"header": ""}, "a bad date": {"date": "soon"}}
+        cases = {"a bad checksum": {"checksum": "ab" * 32}, "no certificate": {"roots": 0}, "no date": {"header": ""},
+                 "a bad date": {"date": "soon"}}
         for name, bundle in cases.items():
             with self.subTest(name), self.assertRaises(SystemExit):
                 self.serve_ca(**bundle)
@@ -1005,23 +992,14 @@ class ReleaseNode(unittest.TestCase):
         self.assertIn(("https://api.github.com/repos/o/r/releases/tags/1.0.0-rc10", None), self.asked)
         return out.getvalue()
 
-    def test_a_fix_and_a_release_a_week_old_skip_the_approval(self):
-        for days in (8, 7):
-            with self.subTest(days=days):
-                self.assertEqual(self.gated([("PHP", "8.5.10", "8.5.13")], days), "auto=true\n")
-
-    def test_a_fix_and_a_recent_release_wait_for_the_approval(self):
-        self.assertEqual(self.gated([("PHP", "8.5.10", "8.5.13")], 6), "auto=false\n")
-
-    def test_a_bump_with_no_fix_or_only_unchecked_sources_waits_for_the_approval(self):
-        for rows, remote in (([("PHP", "8.5.11", "8.5.12")], {}), ([], {}),
-                             ([("PHP", "8.5.10", "8.5.13")], {"php": urllib.error.URLError("timed out")})):
-            with self.subTest(rows=rows, remote=remote):
-                self.assertEqual(self.gated(rows, 30, **remote), "auto=false\n")
-
-    def test_a_fix_beside_an_unchecked_source_skips_the_approval(self):
-        rows = [("PHP", "8.5.10", "8.5.13"), self.CURL]
-        self.assertEqual(self.gated(rows, 30, batch=urllib.error.URLError("timed out")), "auto=true\n")
+    def test_a_fix_skips_the_approval_once_the_release_is_a_week_old(self):
+        fix, timeout = [("PHP", "8.5.10", "8.5.13")], urllib.error.URLError("timed out")
+        for rows, days, remote, auto in (
+                (fix, 8, {}, "true"), (fix, 7, {}, "true"), (fix, 6, {}, "false"),
+                ([("PHP", "8.5.11", "8.5.12")], 30, {}, "false"), ([], 30, {}, "false"),
+                (fix, 30, {"php": timeout}, "false"), (fix + [self.CURL], 30, {"batch": timeout}, "true")):
+            with self.subTest(rows=rows, days=days, remote=remote):
+                self.assertEqual(self.gated(rows, days, **remote), f"auto={auto}\n")
 
     def test_a_tag_with_no_github_release_stops_the_check(self):
         missing = urllib.error.HTTPError("https://api.github.com/", 404, "Not Found", {}, None)

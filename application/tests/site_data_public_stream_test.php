@@ -58,24 +58,12 @@ test('a new file inside Site data resolves below its real parent', function () u
   same(realpath("$root/files") . '/new.txt', $getLocalPath->invoke($stream, 'public://new.txt'));
 });
 
-// A target that walks out of Site data must be refused after realpath() resolves it, however
-// it reached getTarget().
-test('a target that resolves outside Site data is refused', function () use ($stream, $getLocalPath) {
-  same(false, $getLocalPath->invoke($stream, 'public://../outside/secret.txt'));
-});
-
-test('a sibling directory whose name only starts with the storage root is not treated as inside it', function () use ($stream, $getLocalPath) {
-  same(false, $getLocalPath->invoke($stream, 'public://../files-evil/x.txt'));
-});
-
-test('a target in the private directory is refused', function () use ($stream, $getLocalPath) {
-  same(false, $getLocalPath->invoke($stream, 'public://private/secret.txt'));
-  same(false, $getLocalPath->invoke($stream, 'public://private'));
-  same(false, $getLocalPath->invoke($stream, 'public://private/new.txt'));
-});
-
-test('a link into the private directory is refused', function () use ($stream, $getLocalPath) {
-  same(false, $getLocalPath->invoke($stream, 'public://to-private/secret.txt'));
+// A target out of Site data or in the private directory must be refused after realpath()
+// resolves it, however it reached getTarget(). files-evil only starts with the storage root's name.
+test('a target outside Site data, in the private directory or below a missing folder is refused', function () use ($stream, $getLocalPath) {
+  foreach (['../outside/secret.txt', '../files-evil/x.txt', 'private/secret.txt', 'private', 'private/new.txt', 'to-private/secret.txt', 'missing/new.txt'] as $path) {
+    same(false, $getLocalPath->invoke($stream, "public://$path"), $path);
+  }
 });
 
 test('a folder whose name only starts with the private directory stays public', function () use ($stream, $getLocalPath, $root) {
@@ -89,10 +77,6 @@ test('a dangling link cannot carry a write out of Site data', function () use ($
   same(false, file_exists("$root/outside/created.txt"));
 });
 
-test('a target below a missing folder is refused', function () use ($stream, $getLocalPath) {
-  same(false, $getLocalPath->invoke($stream, 'public://missing/new.txt'));
-});
-
 test('a recursive create makes nested folders in Site data', function () use ($createDirectory, $root) {
   same(true, $createDirectory('public://made/deep/er'));
   same(true, is_dir("$root/files/made/deep/er"));
@@ -103,26 +87,17 @@ test('a recursive create may pass through a link that stays in Site data', funct
   same(true, is_dir("$root/files/shared/made"));
 });
 
-test('a recursive create that walks out of Site data creates nothing', function () use ($createDirectory, $root) {
-  same(false, $createDirectory('public://made/../../outside/walked'));
-  same(false, file_exists("$root/outside/walked"));
-});
-
-test('a recursive create through a link out of Site data creates nothing', function () use ($createDirectory, $root) {
-  same(false, $createDirectory('public://to-outside/linked/deep'));
-  same(false, file_exists("$root/outside/linked"));
-});
-
-test('a recursive create through a dangling link creates nothing', function () use ($createDirectory, $root) {
-  same(false, $createDirectory('public://dangling/deep'));
-  same(false, file_exists("$root/outside/created.txt"));
-});
-
-test('a recursive create in the private directory creates nothing', function () use ($createDirectory, $root) {
-  same(false, $createDirectory('public://private/made'));
-  same(false, $createDirectory('public://to-private/linked'));
-  same(false, file_exists("$root/files/private/made"));
-  same(false, file_exists("$root/files/private/linked"));
+test('a recursive create out of Site data or into the private directory creates nothing', function () use ($createDirectory, $root) {
+  foreach ([
+    'made/../../outside/walked' => 'outside/walked',
+    'to-outside/linked/deep' => 'outside/linked',
+    'dangling/deep' => 'outside/created.txt',
+    'private/made' => 'files/private/made',
+    'to-private/linked' => 'files/private/linked',
+  ] as $uri => $path) {
+    same(false, $createDirectory("public://$uri"), $uri);
+    same(false, file_exists("$root/$path"), $path);
+  }
 });
 
 $status = runCases();

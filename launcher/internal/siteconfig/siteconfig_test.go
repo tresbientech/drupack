@@ -300,13 +300,6 @@ func TestWriteKeepsAnEmptyStatic(t *testing.T) {
 	}
 }
 
-func TestParseRefusesStaticInDrupackYml(t *testing.T) {
-	_, err := siteconfig.Parse([]byte(minimal + "static: {}\n"))
-	if err == nil || !strings.Contains(err.Error(), "composer.json extra.drupack.static") {
-		t.Fatalf("Parse error = %v; want one naming composer.json extra.drupack.static", err)
-	}
-}
-
 func TestReadTakesASettingsFileTheSiteHolds(t *testing.T) {
 	directory := site(t, minimal+"settings: acme.settings.php\n", scaffold("web"))
 	if _, err := siteconfig.Read(directory); err == nil || !strings.Contains(err.Error(), "settings:") {
@@ -377,11 +370,15 @@ func TestSiteJSONCarriesNodeInTheFormItWasGiven(t *testing.T) {
 	}
 }
 
-func TestParseRefusesMercureInDrupackYml(t *testing.T) {
-	for _, field := range []string{"mercure: true\n", "mercure: false\n"} {
-		_, err := siteconfig.Parse([]byte(minimal + field))
-		if err == nil || !strings.Contains(err.Error(), "mercure belongs in composer.json extra.drupack.mercure") {
-			t.Errorf("%q: Parse error = %v; want one naming composer.json extra.drupack.mercure", field, err)
+func TestParseRefusesComposerKeysInDrupackYml(t *testing.T) {
+	for field, want := range map[string]string{
+		"static: {}\n":      "composer.json extra.drupack.static",
+		"mercure: true\n":   "mercure belongs in composer.json extra.drupack.mercure",
+		"mercure: false\n":  "mercure belongs in composer.json extra.drupack.mercure",
+		"subdomain: demo\n": "composer.json extra.drupack.subdomain",
+	} {
+		if _, err := siteconfig.Parse([]byte(minimal + field)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: Parse error = %v; want one containing %q", field, err, want)
 		}
 	}
 }
@@ -412,13 +409,6 @@ func TestTheExtensionRefusalNamesTheExtensionsAndTheTargets(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "linux-amd64") {
 		t.Errorf("error %q names a Linux target", err)
-	}
-}
-
-func TestParseRefusesASubdomainInDrupackYml(t *testing.T) {
-	_, err := siteconfig.Parse([]byte(minimal + "subdomain: demo\n"))
-	if err == nil || !strings.Contains(err.Error(), "composer.json extra.drupack.subdomain") {
-		t.Fatalf("Parse error = %v; want one naming composer.json extra.drupack.subdomain", err)
 	}
 }
 

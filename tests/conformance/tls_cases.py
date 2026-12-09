@@ -159,6 +159,7 @@ class TlsSources(harness.ConformanceCase):
             urlopen(request, timeout=harness.WAITS["http_request"].seconds)
         self.assertEqual(refused.exception.code, 421)
         self.assertIn(b"--host NAME", refused.exception.read())
+        self.assertIn(f"URL:       http://localhost:{site.port}/", site.log_path.read_text(errors="replace"))
 
     def test_a_trusted_root_serves_https_on_the_name(self):
         alias = site_host()
@@ -200,13 +201,6 @@ class TlsSources(harness.ConformanceCase):
         self.addCleanup(site.stop)
         status, _, _ = site.fetch("/user/login")
         self.assertEqual(status, 200)
-
-    def test_no_root_serves_http_and_names_trust(self):
-        site = self.start(root=False, trusted=False)
-        status, _, _ = site.fetch("/user/login")
-        self.assertEqual(status, 200)
-        log = site.log_path.read_text(errors="replace")
-        self.assertIn(f"URL:       http://localhost:{site.port}/", log)
 
 
 # python:3.13-slim, pinned like network_cases.py. Its ca-certificates package

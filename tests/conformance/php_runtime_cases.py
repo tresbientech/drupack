@@ -72,10 +72,6 @@ class RuntimeConfiguration(harness.ConformanceCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
-    def test_assertions_are_off_as_in_drupal_htaccess(self):
-        # PHP compiles zend.assertions on; Drupal's .htaccess turns it off for Apache.
-        self.assertEqual(self.php_cli(INI_PROBE)["zend_assertions"], "0")
-
     def test_certificate_path_parses_over_100_certificates(self):
         values = self.php_cli(CERTIFICATE_PROBE)
         self.assertGreater(values["certificate_count"], 100, values)
@@ -85,6 +81,8 @@ class RuntimeConfiguration(harness.ConformanceCase):
         (self.case_dir / "php.ini").write_text("memory_limit = 999M\n")
         values = self.php_cli(INI_PROBE)
         self.assertEqual(values["memory_limit"], "512M")
+        # PHP compiles zend.assertions on; Drupal's .htaccess turns it off for Apache.
+        self.assertEqual(values["zend_assertions"], "0")
         cache_root = os.path.realpath(os.environ["DRUPACK_CACHE_DIR"])
         self.assertTrue(values["loaded_ini"].startswith(cache_root), values["loaded_ini"])
 

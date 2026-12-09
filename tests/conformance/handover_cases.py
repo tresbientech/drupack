@@ -180,12 +180,15 @@ class TakenPortCases(harness.ConformanceCase):
             )
         finally:
             holder.close()
-        self.assertNotEqual(refused.returncode, 0, "a start on a held port served anyway")
-        self.assertIn(str(port), refused.stderr)
+        self.assertEqual(refused.returncode, 1, "a start on a held port served anyway")
+        self.assertIn(f"Another program is listening on 127.0.0.1:{port}", refused.stderr)
         self.assertFalse(
             (self.data / "listener").exists(),
             "a refused start recorded a listener it never served on",
         )
+        stop = harness.run([str(harness.BINARY), "stop", "--data-dir", str(self.data)], cwd=self.case_dir,
+                           capture_output=True, text=True, timeout=harness.WAITS["stop"].seconds + 30)
+        self.assertIn("is not running", stop.stdout)
 
     def test_a_different_site_on_the_port_stops_the_start(self):
         site = harness.Site(harness.BINARY, self.case_dir / "serving")

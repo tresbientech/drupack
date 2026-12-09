@@ -286,29 +286,19 @@ func TestMkcertComesBeforeATrustedRoot(t *testing.T) {
 	}
 }
 
-func TestACurrentMkcertCertificateIsKept(t *testing.T) {
-	dir := t.TempDir()
-	mkcert := stubMkcert(t, 800*24*time.Hour, true, "localhost", "*.drupack.site")
-	for range 2 {
-		if _, err := tlsSource(dir, trusting(t, mkcert.certificate), "localhost", "x.drupack.site"); err != nil {
-			t.Fatal(err)
+// Each start asks mkcert for -CAROOT, and a certificate near expiry is written again.
+func TestAnMkcertCertificateIsWrittenAgainOnlyNearExpiry(t *testing.T) {
+	for lifetime, want := range map[time.Duration]int{800 * 24 * time.Hour: 3, 10 * 24 * time.Hour: 4} {
+		dir := t.TempDir()
+		mkcert := stubMkcert(t, lifetime, true, "localhost", "*.drupack.site")
+		for range 2 {
+			if _, err := tlsSource(dir, trusting(t, mkcert.certificate), "localhost", "x.drupack.site"); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}
-	if n := len(calls(t, mkcert.log)); n != 3 {
-		t.Fatalf("mkcert ran %d times, want -CAROOT twice and one certificate", n)
-	}
-}
-
-func TestAnMkcertCertificateNearExpiryIsWrittenAgain(t *testing.T) {
-	dir := t.TempDir()
-	mkcert := stubMkcert(t, 10*24*time.Hour, true, "localhost", "*.drupack.site")
-	for range 2 {
-		if _, err := tlsSource(dir, trusting(t, mkcert.certificate), "localhost", "x.drupack.site"); err != nil {
-			t.Fatal(err)
+		if n := len(calls(t, mkcert.log)); n != want {
+			t.Errorf("a certificate valid for %v: mkcert ran %d times, want %d", lifetime, n, want)
 		}
-	}
-	if n := len(calls(t, mkcert.log)); n != 4 {
-		t.Fatalf("mkcert ran %d times, want a certificate on both starts", n)
 	}
 }
 

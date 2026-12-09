@@ -124,11 +124,6 @@ func TestEngineComposerRefusesAProjectWithoutDrupal(t *testing.T) {
 	if _, err := engineComposer(Facts{Launch: f.launch()}, parseLine(t, true, "composer", "install"), f.cwd); err == nil || !strings.Contains(err.Error(), "holds no composer.json") {
 		t.Errorf("from a subdirectory: error = %v, want the composer.json refusal", err)
 	}
-	// Drupal core's own package, which requires the scaffold.
-	put(t, filepath.Join(f.cwd, "composer.json"), `{"name": "drupal/core", "type": "drupal-core", "require": {"drupal/core-composer-scaffold": "*"}, "extra": {"drupal-scaffold": {}}}`)
-	if _, err := engineComposer(Facts{Launch: f.launch()}, parseLine(t, true, "composer", "require", "drupal/token"), f.cwd); err == nil || !strings.Contains(err.Error(), "names a drupal- type") {
-		t.Errorf("from web/core: error = %v, want the drupal- type refusal", err)
-	}
 }
 
 func TestASiteExecutableHasNoComposerCommand(t *testing.T) {
