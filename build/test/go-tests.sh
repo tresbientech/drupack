@@ -27,7 +27,7 @@ lint=
 if [ -z "${1:-}" ]; then
     # The linter runs on this host for every GOOS. It is built once per version and Go
     # toolchain, since a linter built by an older Go refuses a newer module.
-    module=github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+    module=github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
     lint=$cache/golangci-lint-${module##*@}-$(go env GOVERSION)
     [ -x "$lint/golangci-lint" ] || GOBIN=$lint go install "$module"
 fi
