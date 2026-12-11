@@ -123,7 +123,7 @@ jobs:
       - name: Check the Go modules for vulnerabilities
         if: matrix.system == 'linux' && github.event.repository.fork == false && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'all'))
         run: |
-          GOBIN=$RUNNER_TEMP go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          GOBIN=$RUNNER_TEMP go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
           for module in $(git ls-files '*/go.mod'); do
             for goos in linux darwin windows; do
               (cd "$(dirname -- "$module")" && GOOS=$goos "$RUNNER_TEMP/govulncheck" ./...)

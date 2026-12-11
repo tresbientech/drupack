@@ -20,7 +20,7 @@ if [ -z "${1:-}" ]; then
     # The linter runs on this host for every GOOS, so it is built once for the host.
     lint=$(mktemp -d)
     trap 'rm -rf -- "$lint"' EXIT
-    GOBIN=$lint go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+    GOBIN=$lint go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 fi
 for module in $(git ls-files '*/go.mod'); do
     (
