@@ -47,7 +47,7 @@ env:
 jobs:
   # static-php-cli and its Composer packages are third-party code. They run here, where the
   # token reads public content and no secret exists, and the upstream job takes their
-  # answers as data. The probe picks the PHP, FrankenPHP and SQLite pins in this checkout
+  # answers as data. The probe picks the PHP and FrankenPHP pins in this checkout
   # first, so the static-php-cli it runs and the sources it downloads are the candidate's.
   libraries:
     runs-on: ubuntu-latest

@@ -65,7 +65,7 @@ These rules cover the record of library sources:
 
 These rules cover the `libraries` job and its record:
 
-- static-php-cli runs in the `libraries` job, which has no secret and whose token reads public content. The job first picks the PHP, FrankenPHP with static-php-cli, and SQLite pins in its own checkout. It then downloads on them with `--source-only --no-alt`, so that the record has the candidate's sources from their primary URLs.
+- static-php-cli runs in the `libraries` job, which has no secret and whose token reads public content. The job first picks the PHP pin, and the FrankenPHP pin with static-php-cli, in its own checkout. It then downloads on them with `--source-only --no-alt`, so that the record has the candidate's sources from their primary URLs.
 - The upstream job picks the same pins again, and stops unless they equal the pins on which the probe downloaded. A release that is published between the two jobs ends that night's run. The job takes the answers as data and checks each name, release, file and hash.
 - The file contains what the run downloaded. GitHub can serve a generated archive with new bytes under the same release. The next run then records the new hash, and its `bumped` row lists both hash prefixes. A candidate's compile stops on a source that the file lacks or whose bytes differ.
 - The `libraries` job also packs the downloaded files and their cache into the source archive, a tar file with fixed names, times and owners. Equal sources give equal bytes, so a run that starts again names the same candidate. The job keeps the archive as an artifact of the run.
@@ -73,7 +73,6 @@ These rules cover the `libraries` job and its record:
 
 These rules cover the other pins and the candidate:
 
-- `runtime/builder/spc-sqlite.patch` has the release of SQLite as a URL. The run rewrites it from sqlite.org's product list, inside the 3 line.
 - A moved `watcher` line writes the same release into the Windows build, which downloads its own copy.
 - The ICU archive that the Windows build links has no release to record. Its SHA-256 pin in `build.ps1` moves by hand.
 - `golangci-lint`, `govulncheck` and the Go modules of the launcher move only in a run that releases. The modules stay inside their majors, and a module that needs a newer Go waits.

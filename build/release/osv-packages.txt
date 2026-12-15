@@ -11,7 +11,6 @@ PHP: php.net
 Composer: Packagist composer/composer {}
 FrankenPHP: Go github.com/dunglas/frankenphp {}
 Go: Go stdlib {}
-SQLite: GIT https://github.com/sqlite/sqlite version-{}
 libaom: GIT https://aomedia.googlesource.com/aom {}
 oxipng: crates.io oxipng {}
 
@@ -44,14 +43,14 @@ nghttp3: GIT https://github.com/ngtcp2/nghttp3 {}
 ngtcp2: GIT https://github.com/ngtcp2/ngtcp2 {}
 openssl: GIT https://github.com/openssl/openssl {}
 postgresql: GIT https://github.com/postgres/postgres {}
+sqlite: GIT https://github.com/sqlite/sqlite version-{}
 watcher: GIT https://github.com/e-dant/watcher {}
 xz: GIT https://github.com/tukaani-project/xz {}
 zlib: GIT https://github.com/madler/zlib {}
 zstd: GIT https://github.com/facebook/zstd {}
 
-# The PHP and SQLite rows check these sources.
+# The PHP row checks this source.
 php-src: none
-sqlite: none
 # These record a file, which names no tag. OSV.dev lists krb5 under its krb5-X-final tags.
 bzip2: none
 krb5: none

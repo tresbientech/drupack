@@ -33,7 +33,7 @@ ngtcp2 v1.26.0 ngtcp2-1.26.0.tar.xz 7804aa0fa1c39942ba322a90805824c37231f7675b08
 openssl openssl-4.1.1 openssl-4.1.1.tar.gz cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
 php-src 8.5.13 php-8.5.13.tar.xz 607602acaf0c3061818e9916ec44a058e8b3d43959a83862b9cd3ec7bf5b785f
 postgresql REL_18_7 postgres-postgres-REL_18_7-0-gf5c41f6.tar.gz b67c45c4d1fed213e0bc61ea0c353c52e48c01020cc815c8f42e853a57aa813b
-sqlite - sqlite-autoconf-3550000.tar.gz 1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8
+sqlite 3.55.0 sqlite-autoconf-3550000.tar.gz 1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8
 watcher 0.14.5 e-dant-watcher-release-0.14.5-0-g06f84a1.tar.gz 7098217c78e6deb6ab92bc7b469e3d016ae82185bb2ff6cb2b7531ae4ef34e43
 xz v5.8.5 xz-5.8.5.tar.xz 753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2
 zlib v1.4 zlib-1.4.tar.gz 02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584

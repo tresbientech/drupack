@@ -33,10 +33,10 @@ spec.loader.exec_module(upstream)
 
 PINNED = [upstream.BUILDER_INPUTS, upstream.WINDOWS_BUILD, upstream.RELEASE_WORKFLOW, upstream.DOCKERFILE, *upstream.GO_MODS,
           upstream.LAUNCHER_SUM, upstream.CA_BUNDLE, "build/test/go-tests.sh", upstream.LIBRARY_VERSIONS,
-          upstream.EXTENSIONS_LIST, *upstream.EXTENSION_LISTS, upstream.SQLITE_PATCH, upstream.BRANCH_PINS,
+          upstream.EXTENSIONS_LIST, *upstream.EXTENSION_LISTS, upstream.BRANCH_PINS,
           upstream.OXIPNG_PINS]
 # Each source whose move starts a release, by its function in upstream.py.
-CARRIED = ("php", "composer", "frankenphp", "go", "ca_bundle", "sqlite", "libraries", "libaom", "oxipng")
+CARRIED = ("php", "composer", "frankenphp", "go", "ca_bundle", "libraries", "libaom", "oxipng")
 COMMIT = "c0ffee" * 6 + "c0ff"
 SPC_COMMIT = "5bc" * 13 + "5"
 TOOL_SHA = "70" * 32
@@ -44,7 +44,7 @@ IMAGE_DIGEST = "d1" * 32
 # The pins a probe that moved nothing answers, read from the real pin files.
 PINS = {"php": upstream.read(upstream.BUILDER_INPUTS, upstream.PHP_PIN),
         **dict(zip(("frankenphp", "frankenphp_commit"), upstream.read(upstream.BUILDER_INPUTS, upstream.FRANKENPHP_PIN))),
-        "spc": upstream.read(upstream.BUILDER_INPUTS, upstream.SPC_PIN), "sqlite": upstream.read(upstream.SQLITE_PATCH, upstream.SQLITE_PIN)}
+        "spc": upstream.read(upstream.BUILDER_INPUTS, upstream.SPC_PIN)}
 
 
 def record(name, release, content):
@@ -444,52 +444,6 @@ class Bumper(unittest.TestCase):
         self.assertEqual(summary.rows, [("Go modules", line, "9.9.9", "waits for that Go")])
         self.assertEqual((self.text(upstream.LAUNCHER_MOD), self.text(upstream.LAUNCHER_SUM)), before)
 
-    def serve_sqlite(self, *products):
-        """Lists each (release, path) of `products` as a sqlite-autoconf on sqlite.org, among its other products."""
-        lines = ["PRODUCT,VERSION,RELATIVE-URL,SIZE-IN-BYTES,SHA3-HASH", "PRODUCT,3.99.9,2099/sqlite-src-3990900.zip,14899528,877c"]
-        lines += [f"PRODUCT,{release},{path},3332984,b6ce" for release, path in products]
-        self.indexes[upstream.SQLITE_DOWNLOADS] = "<!-- Download product data for scripts to read\n" + "\n".join(lines) + "\n-->\n"
-
-    def sqlite_pin(self):
-        return upstream.read(upstream.SQLITE_PATCH, upstream.SQLITE_PIN)
-
-    def test_a_newer_sqlite_rewrites_the_url_of_the_patch(self):
-        pinned = self.sqlite_pin()
-        self.serve_sqlite(("3.99.9", "2099/sqlite-autoconf-3990900.tar.gz"))
-        summary = self.run_bumper(upstream.sqlite)
-        self.assertEqual(summary.rows, [("SQLite", upstream.sqlite_release(pinned), "3.99.9", "bumped")])
-        self.assertEqual(self.sqlite_pin(), "2099/sqlite-autoconf-3990900.tar.gz")
-        self.assertEqual(self.text(upstream.SQLITE_PATCH).replace("2099/sqlite-autoconf-3990900.tar.gz", pinned),
-                         (ROOT / upstream.SQLITE_PATCH).read_text())
-
-    def test_a_sqlite_at_or_under_the_patch_writes_nothing(self):
-        pinned = self.sqlite_pin()
-        current = upstream.sqlite_release(pinned)
-        for release, path in ((current, pinned), ("3.8.11", "2015/sqlite-autoconf-3081100.tar.gz")):
-            with self.subTest(release):
-                self.serve_sqlite((release, path))
-                summary = self.run_bumper(upstream.sqlite)
-                self.assertEqual(summary.rows, [("SQLite", current, release, "current")])
-                self.assertEqual(self.sqlite_pin(), pinned)
-
-    def test_a_malformed_sqlite_product_list_stops_the_run(self):
-        pinned = self.sqlite_pin()
-        twice = ("3.99.9", "2099/sqlite-autoconf-3990900.tar.gz"), ("3.99.8", "2099/sqlite-autoconf-3990800.tar.gz")
-        for products in ((), twice, (("3.99.9", "2099/sqlite-autoconf-3990800.tar.gz"),), (("3.99.x", "2099/sqlite-autoconf-3990900.tar.gz"),)):
-            with self.subTest(products):
-                self.serve_sqlite(*products)
-                with self.assertRaises(SystemExit):
-                    self.run_bumper(upstream.sqlite)
-                self.assertEqual(self.sqlite_pin(), pinned)
-
-    def test_a_sqlite_outside_the_3_line_is_noted_and_not_written(self):
-        pinned = self.sqlite_pin()
-        self.serve_sqlite(("4.0.0", "2099/sqlite-autoconf-4000000.tar.gz"))
-        summary = self.run_bumper(upstream.sqlite)
-        self.assertEqual(summary.notes, ["MAJOR SQLite 4.0.0 is out, outside the 3 line"])
-        self.assertEqual([row[3] for row in summary.rows], ["current"])
-        self.assertEqual(self.sqlite_pin(), pinned)
-
     def libraries(self, summary):
         """Records what the probe downloads, as upstream.yml's two jobs do between them."""
         answers = json.loads(json.dumps(upstream.probe(self.tree / "sources.tar")))
@@ -502,7 +456,7 @@ class Bumper(unittest.TestCase):
         (self.tree / upstream.LIBRARY_VERSIONS).write_text(recorded)
         (self.tree / upstream.EXTENSION_LISTS[0]).write_text("curl   # a comment\nzlib\n")
         (self.tree / upstream.EXTENSION_LISTS[1]).write_text("watcher\n")
-        for name in ("php", "frankenphp", "sqlite"):
+        for name in ("php", "frankenphp"):
             self.addCleanup(setattr, upstream, name, getattr(upstream, name))
             setattr(upstream, name, lambda summary: None)
         self.spc_calls = []
@@ -739,7 +693,7 @@ class Bumper(unittest.TestCase):
         self.assertEqual(self.run_bump()[1], [])
 
     def test_the_libraries_moving_alone_take_the_gate_suite(self):
-        for moved in (("libraries",), ("sqlite",), ("libaom",), ("oxipng",), ("sqlite", "libraries")):
+        for moved in (("libraries",), ("libaom",), ("oxipng",)):
             with self.subTest(moved):
                 self.assertEqual(self.run_bump(*moved), ("gate", ["tools", "go_modules"]))
 

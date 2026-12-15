@@ -20,11 +20,11 @@ Three builders compile PHP: Linux, macOS and Windows. Each must ship the extensi
 ### The Linux and macOS builders
 
 - `runtime/builder/builder-inputs.sh` pins the FrankenPHP commit, the PHP version and a commit of static-php-cli v3. `build/release/upstream.py` moves all three.
-- `runtime/builder/fetch-spc.sh` checks out that commit, verifies its hash and applies three patches. static-php-cli uses SQLite 3.45.2 and passes flags that newer releases reject. `spc-sqlite.patch` sets a current release, which the upstream run moves.
+- `runtime/builder/fetch-spc.sh` checks out that commit, verifies its hash and applies two patches.
 - static-php-cli is third-party code. Every builder installs its Composer packages with `--no-scripts --no-plugins`, and it runs in no job that has a secret or pushes.
-- `spc-icu.patch` sets the name of the file that ICU publishes its source under since ICU 78. static-php-cli looks for the older name, which ends at 77.1. The patch also sets the address of the ICU archive for Windows.
+- `spc-icu.patch` sets the address of the ICU archive for Windows.
 - `spc-libjpeg.patch` builds the tools of libjpeg-turbo, which the Unix recipe of static-php-cli turns off. The Windows recipe builds them by default.
-- static-php-cli compiles every other library from the file that `runtime/builder/library-versions.txt` records, with its release and SHA-256. The upstream run moves the file to each library's newest release.
+- static-php-cli compiles every other library, SQLite included, from the file that `runtime/builder/library-versions.txt` records, with its release and SHA-256. The upstream run moves the file to each library's newest release.
 - static-php-cli downloads the newest release of each library, so the records alone check a build and do not pin it. Each build therefore starts from the source archive: a tar file of the recorded files, with the cache of static-php-cli. The archive is an asset of the release `sources` in `tresbientech/drupack-deps`, named by its SHA-256. `builder-inputs.sh` pins that SHA-256.
 - `runtime/builder/fetch-sources.sh` downloads the archive, checks the SHA-256 and unpacks it into the downloads folder. static-php-cli then downloads no recorded source. On Linux, `spc craft` still downloads `php-src` again, by the version of the pin.
 - A tag builds as long as its archive exists, so nobody deletes an asset of that release. The archive also has the source of every library that a release links.

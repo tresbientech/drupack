@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Moves the PHP, FrankenPHP, Composer and Go pins to their newest version inside their line, moves the
-CA bundle to curl's newest extract, moves libaom to its newest release tag and SQLite to its newest release, and
+CA bundle to curl's newest extract and libaom to its newest release tag, and
 records the release, file and SHA-256 of each source static-php-cli downloads for the builds.
 It prints what it did as a Markdown summary. The executables carry all of these, so a move of one starts a release.
 The Go check tools and the launcher's Go modules move only alongside such a move. Go's line is its own or the one
 FrankenPHP needs, whichever is newer. It edits the working tree and never commits.
 
-static-php-cli is third-party code. One command picks the PHP, FrankenPHP and SQLite pins in its own checkout,
+static-php-cli is third-party code. One command picks the PHP and FrankenPHP pins in its own checkout,
 downloads on them what the builds compile, and prints its answers. The other takes them as data:
 
     python3 build/release/upstream.py --probe > ANSWERS
@@ -62,11 +62,9 @@ COMPOSER_DOWNLOAD = "https://getcomposer.org/download/"
 COMPOSER_KEY = "build/release/composer-releases.pub"
 CA_RELEASE = "https://curl.se/ca/cacert.pem"
 CA_CHECKSUM = CA_RELEASE + ".sha256"
-SQLITE_DOWNLOADS = "https://www.sqlite.org/download.html"
 WATCHER_RELEASES = "https://api.github.com/repos/e-dant/watcher/releases/tags/"
 # The Windows build downloads this file of a watcher release. The other builds compile the watcher.
 WATCHER_ASSET = "x86_64-pc-windows-msvc.tar"
-SQLITE_PATCH = "runtime/builder/spc-sqlite.patch"
 OXIPNG_PINS = "runtime/builder/oxipng.txt"
 OXIPNG_API = "https://api.github.com/repos/oxipng/oxipng"
 
@@ -84,12 +82,6 @@ SOURCES_PIN = r"^sources_sha256=(.+)$"
 GO_PIN = r"^  GO_VERSION: '(.+)'$"
 WATCHER_PIN = (rf"^\$watcherUrl = 'https://github\.com/e-dant/watcher/releases/download/(.+)/{re.escape(WATCHER_ASSET)}'\n"
                rf"\$watcherSha256 = '({SHA256})'$")
-# A sqlite-autoconf release as its path under sqlite.org: the year, then the release in seven digits.
-SQLITE_PATH = r"\d{4}/sqlite-autoconf-\d{7}\.tar\.gz"
-# The SQLite release the patch gives static-php-cli.
-SQLITE_PIN = rf"^\+    source: 'https://www\.sqlite\.org/({SQLITE_PATH})'$"
-# The line of sqlite.org's product list that names the newest sqlite-autoconf: its release and its path.
-SQLITE_PRODUCT = rf"^PRODUCT,(\d+\.\d+\.\d+),({SQLITE_PATH}),\d+,[0-9a-f]+$"
 GO_LINE = r"^go (\d+\.\d+(?:\.\d+)?)$"
 GO_IMAGE_PIN = rf"^ARG JOB_BASE=golang:(.+)-bookworm@sha256:({SHA256})$"
 COMPOSER_PIN = (r"^RUN wget -q -O /opt/composer\.phar https://getcomposer\.org/download/(.+)/composer\.phar \\\n"
@@ -404,23 +396,6 @@ def go_modules(summary):
             summary.row(module, before.get(module, "none"), version, "bumped")
 
 
-def sqlite_release(path):
-    """The release a sqlite-autoconf path names: 3540100 is 3.54.1."""
-    return ".".join(str(int(part)) for part in re.search(r"-(\d)(\d\d)(\d\d)\d\d\.tar\.gz$", path).groups())
-
-
-def sqlite(summary):
-    """Moves the SQLite release spc-sqlite.patch gives static-php-cli, inside the 3 line."""
-    current = sqlite_release(read(SQLITE_PATCH, SQLITE_PIN))
-    # sqlite.org's product list is remote input, and its release must be the one its path names.
-    products = re.findall(SQLITE_PRODUCT, fetch(SQLITE_DOWNLOADS), re.MULTILINE)
-    if len(products) != 1 or sqlite_release(products[0][1]) != products[0][0]:
-        sys.exit(f"sqlite.org lists the sqlite-autoconf releases {products!r}")
-    newest, path = products[0]
-    if summary.moves("SQLite", current, newest_in_line(summary, "SQLite", "3", [newest], current)):
-        rewrite(SQLITE_PATCH, SQLITE_PIN, path)
-
-
 def run_spc(directory, *arguments):
     """What the pinned static-php-cli prints for `arguments`. The first call checks it out into `directory`."""
     if not (directory / "bin" / "spc").exists():
@@ -444,13 +419,12 @@ def windows_watcher(release):
 
 
 def probe(archive):
-    """Picks the PHP, FrankenPHP and SQLite pins in this checkout, then downloads on them what the builds compile,
+    """Picks the PHP and FrankenPHP pins in this checkout, then downloads on them what the builds compile,
     and packs it into the tar file `archive`. It runs third-party code, so upstream.yml calls it in a job that holds
     no secret and pushes nothing."""
     summary = Summary()
     php(summary)
     frankenphp(summary)
-    sqlite(summary)
     extensions, libs = (subprocess.run(["bash", str(ROOT / EXTENSIONS_LIST), str(ROOT / path)], check=True,
                                        stdout=subprocess.PIPE, text=True).stdout.strip() for path in EXTENSION_LISTS)
     packages = ",".join(["php-embed", *(f"ext-{name}" for name in extensions.split(",")), libs])
@@ -469,10 +443,10 @@ def probe(archive):
 
 
 def pins():
-    """The PHP, FrankenPHP, static-php-cli and SQLite pins the probe downloads on, as the pin files hold them."""
+    """The PHP, FrankenPHP and static-php-cli pins the probe downloads on, as the pin files hold them."""
     frankenphp_version, frankenphp_commit = read(BUILDER_INPUTS, FRANKENPHP_PIN)
     return {"php": read(BUILDER_INPUTS, PHP_PIN), "frankenphp": frankenphp_version, "frankenphp_commit": frankenphp_commit,
-            "spc": read(BUILDER_INPUTS, SPC_PIN), "sqlite": read(SQLITE_PATCH, SQLITE_PIN)}
+            "spc": read(BUILDER_INPUTS, SPC_PIN)}
 
 
 def downloads(folder):
@@ -609,7 +583,6 @@ def bump(summary, answers):
     # A move above changes PHP, FrankenPHP or the launcher on every platform, so it tests each in full.
     # The libraries and oxipng moving alone take the suite a named version takes.
     suite = "full" if summary.moved() else "gate"
-    sqlite(summary)
     # The probe runs third-party code, so its pins only confirm the ones this job picked.
     if answers.get("pins") != pins():
         sys.exit(f"the probe downloaded on the pins {answers.get('pins')!r}, and the bump picked {pins()!r}")
