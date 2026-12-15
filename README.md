@@ -30,7 +30,7 @@ The script installs the build for your system into the current directory and che
 A Composer project can pin `drupack` instead:
 
 ```sh
-composer require 'drupal/drupack:^1.0@RC'
+composer require 'drupal/drupack:^1.0'
 ./drupack
 ```
 
