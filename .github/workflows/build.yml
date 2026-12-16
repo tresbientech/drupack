@@ -253,7 +253,7 @@ jobs:
   native:
     needs: build
     if: needs.build.outputs.native != '[]'
-    runs-on: ${{ matrix.target == 'macos-arm64' && 'macos-15' || 'windows-2025' }}
+    runs-on: ${{ matrix.target == 'macos-arm64' && 'macos-26' || 'windows-2025' }}
     timeout-minutes: 120
     permissions:
       contents: read

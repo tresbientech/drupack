@@ -179,7 +179,7 @@ class LinuxRuntime(Row):
         self.assertEqual(
             [runtime("amd64", GLIBC), runtime("amd64", MUSL), runtime("arm64", GLIBC), runtime("arm64", MUSL),
              {"name": "macOS arm64 runtime", "system": "macos", "arch": "arm64", "target": "macos-arm64", "artifact": "macos-arm64",
-              **native, "runner": "macos-15", "timeout": 240},
+              **native, "runner": "macos-26", "timeout": 240},
              {"name": "Windows amd64 runtime", "system": "windows", "arch": "amd64", "target": "windows-amd64", "artifact": "windows-amd64",
               **native, "runner": "windows-2025", "timeout": 90}],
             self.run_plan(dispatch(), NO_RUN)["runtime"])
@@ -199,7 +199,7 @@ def linux_rows(arch):
 
 
 ARM64_SMOKE = row("Linux arm64 start cases", "ubuntu-24.04-arm", "linux-arm64", "linux-arm64-smoke", smoke=True, first=True)
-MACOS = [row(f"macOS arm64 tests ({i}/2)", "macos-15", "macos-arm64", f"macos-arm64-{i}", shard=f"{i}/2+extra", variant=i == 2)
+MACOS = [row(f"macOS arm64 tests ({i}/2)", "macos-26", "macos-arm64", f"macos-arm64-{i}", shard=f"{i}/2+extra", variant=i == 2)
          for i in (1, 2)]
 
 
@@ -217,7 +217,7 @@ ALL = "linux-amd64,linux-arm64,macos-arm64,windows-amd64"
 class UnitAndEngineRows(Row):
     def test_a_plan_that_builds_takes_one_unit_row_per_system(self):
         linux = {"system": "linux", "runner": "ubuntu-24.04"}
-        macos = {"system": "macos", "runner": "macos-15"}
+        macos = {"system": "macos", "runner": "macos-26"}
         windows = {"system": "windows", "runner": "windows-2025"}
         arm64 = {"system": "linux", "runner": "ubuntu-24.04-arm"}
         for platform, expected in {"all": [linux, macos, windows], "linux-arm64": [arm64, macos, windows],
@@ -230,7 +230,7 @@ class UnitAndEngineRows(Row):
     def test_each_planned_target_takes_one_engine_row_and_the_platforms_print_raw(self):
         result = self.run_plan(dispatch())
         self.assertEqual([{"target": target, "runner": runner} for target, runner in (
-            ("linux-amd64", "ubuntu-24.04"), ("linux-arm64", "ubuntu-24.04-arm"), ("macos-arm64", "macos-15"),
+            ("linux-amd64", "ubuntu-24.04"), ("linux-arm64", "ubuntu-24.04-arm"), ("macos-arm64", "macos-26"),
             ("windows-amd64", "windows-2025"))], result["engine"])
         self.assertEqual(ALL, release_plan.encode("platforms", result["platforms"]))
 

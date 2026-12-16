@@ -4,8 +4,8 @@ set -euo pipefail
 # Finds the newest run of WORKFLOW that QUERY selects, waits for it, and exits 0
 # only on success. It names each failed job as soon as it ends, while the run
 # goes on to its other jobs. A failed run gets one rerun of its failed jobs,
-# which GitHub allows once the run has completed. Reads GITHUB_API and
-# GITHUB_TOKEN.
+# which GitHub allows once the run has completed, and up to 3 more when its red
+# jobs all found no runner. Reads GITHUB_API and GITHUB_TOKEN.
 # Usage: build/release/wait-for-run.sh WORKFLOW QUERY
 # WORKFLOW is a workflow file name, such as publish.yml.
 # QUERY is a runs query string, such as event=push&branch=1.0.0.
@@ -48,8 +48,17 @@ wait_for_run() {
     [ "$conclusion" = success ] || failed_jobs
 }
 
+no_runner=3 other=1
 wait_for_run
-[ "$conclusion" = success ] && exit 0
-api -X POST "$GITHUB_API/actions/runs/$run/rerun-failed-jobs"
-wait_for_run
-[ "$conclusion" = success ]
+while [ "$conclusion" != success ]; do
+    if bash "$(dirname "$0")/no-runner.sh" "$run"; then
+        [ "$no_runner" -gt 0 ] || exit 1
+        no_runner=$((no_runner - 1))
+        echo "Every red job found no runner: rerun."
+    else
+        [ "$other" -gt 0 ] || exit 1
+        other=$((other - 1))
+    fi
+    api -X POST "$GITHUB_API/actions/runs/$run/rerun-failed-jobs"
+    wait_for_run
+done

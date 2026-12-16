@@ -24,7 +24,7 @@ LINUX_SHARDS = 2
 # The Windows test rows per runner, one per share. amd64's last share also runs the variant cases.
 WINDOWS_SHARDS = 5
 # The runner of each target's unit, engine and test rows. Windows arm64 test rows name their own.
-RUNNERS = {"linux-amd64": "ubuntu-24.04", "linux-arm64": "ubuntu-24.04-arm", "macos-arm64": "macos-15",
+RUNNERS = {"linux-amd64": "ubuntu-24.04", "linux-arm64": "ubuntu-24.04-arm", "macos-arm64": "macos-26",
            "windows-amd64": "windows-2025"}
 # The minutes a runtime row may run. A cold Windows run compiles PHP and its libraries for about 22 minutes ahead of the link.
 TIMEOUTS = {"linux": 180, "macos": 240, "windows": 90}

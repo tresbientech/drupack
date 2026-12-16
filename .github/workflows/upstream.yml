@@ -30,8 +30,10 @@ on:
         default: false
 
 # The job's token dispatches release.yml, reads its runs and reruns its failed jobs.
+# checks: read reads the annotation of a job that found no runner.
 permissions:
   actions: write
+  checks: read
   contents: read
 
 env:
@@ -108,11 +110,13 @@ jobs:
     concurrency:
       group: upstream
       queue: max
-    # A release.yml run takes one hour, and a failed one runs its failed jobs again.
-    timeout-minutes: 180
+    # A release.yml run takes one hour. A failed one runs its failed jobs again, and
+    # up to 3 more times when no runner took them.
+    timeout-minutes: 300
     # The job's token dispatches release.yml on the candidate branch.
     permissions:
       actions: write
+      checks: read
       contents: read
     outputs:
       branch: ${{ steps.push.outputs.branch || steps.reused.outputs.branch }}
@@ -305,7 +309,7 @@ jobs:
             | curl -fsS --retry 5 --retry-all-errors -H "Authorization: Bearer $GITHUB_TOKEN" \
               -X POST "$GITHUB_API/actions/workflows/release.yml/dispatches" -d @-
           # An earlier candidate of the same bump ran on the same branch name, so the
-          # run is found by its commit. A failed run gets one rerun of its failed jobs.
+          # run is found by its commit. wait-for-run.sh reruns the failed jobs.
           bash build/release/wait-for-run.sh release.yml "event=workflow_dispatch&head_sha=$SHA"
           printf 'version=%s\nsha=%s\n' "$VERSION" "$SHA" >>"$GITHUB_OUTPUT"
 
@@ -453,7 +457,7 @@ jobs:
         run: gh api --silent -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" || true
 
   # The tag push runs publish.yml, which publishes the release. A failed run gets
-  # one rerun of its failed jobs, and fails this job if it fails again. A skipped
+  # the reruns of wait-for-run.sh, and fails this job if they fail. A skipped
   # approve before release would skip tag, notes and node under the implicit
   # success(), so their conditions name the results they need.
   tag:

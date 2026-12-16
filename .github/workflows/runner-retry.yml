@@ -1,0 +1,39 @@
+name: Runner retry
+
+# GitHub ends a job that found no runner in 15 minutes, with no step run, and
+# macOS arm64 runners run short since November 2026. A Release or Site build
+# run whose red jobs all found no runner gets its failed jobs rerun here, up to
+# 3 times. upstream.yml reruns the candidate runs that it waits for, through
+# wait-for-run.sh, so this workflow leaves candidate branches alone.
+on:
+  workflow_run:
+    workflows: [Release, Site build]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  rerun:
+    if: >-
+      contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion)
+      && github.event.workflow_run.run_attempt < 4
+      && !startsWith(github.event.workflow_run.head_branch, 'candidate/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Rerun the jobs that found no runner
+        env:
+          GITHUB_API: ${{ github.api_url }}/repos/${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          bash build/release/no-runner.sh "$RUN" || { echo "A red job had a runner: no rerun."; exit 0; }
+          curl -fsS --retry 5 --retry-all-errors -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -X POST "$GITHUB_API/actions/runs/$RUN/rerun-failed-jobs"
