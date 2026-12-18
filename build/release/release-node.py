@@ -16,7 +16,7 @@ from the commits since the tag before. notes puts the pins TAG's upstream run mo
 the security releases those moves cross, and upgrades gives the GitHub Release the same two lists.
 
 session, form and post act as nod_bot. DRUPAL_ORG_SESSION holds the Cookie request header of a
-browser logged in on www.drupal.org, copied whole from the developer tools' Network tab. The form
+browser logged in on classic.drupal.org, copied whole from the developer tools' Network tab. The form
 has two steps: the first picks the tag and saves nothing, the second saves. form stops between them.
 """
 
@@ -39,7 +39,7 @@ from pathlib import Path
 from upstream import PACKAGIST_METADATA, PHP_RELEASES, bumped, fetch, go_requirements, highest, release_key, version_key
 
 PACKAGE = "drupal/drupack"
-HOST = "www.drupal.org"
+HOST = "classic.drupal.org"
 SITE = f"https://{HOST}/"
 # 3624016 is the node of the drupal.org project.
 FORM = f"{SITE}node/add/project-release/3624016"
@@ -72,7 +72,7 @@ NOTES_FIELD = "body[und][0][value]"
 AGENT = f"drupack-release (+{PROJECT})"
 # Drupal ties both to one session, so they are not printed.
 HIDDEN = ("form_build_id", "form_token")
-# Drupal names a host's session cookie after the host, so new.drupal.org's cookie has another name.
+# Drupal names a host's session cookie after the host, so www.drupal.org's cookie has another name.
 SESSION_NAME = "SSESS" + hashlib.sha256(HOST.encode()).hexdigest()[:32]
 
 

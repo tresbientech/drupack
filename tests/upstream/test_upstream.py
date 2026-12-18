@@ -1094,13 +1094,13 @@ class ReleaseNode(unittest.TestCase):
                                  "body[und][0][value]": "<h4>Bug</h4>\n<ul><li>fix</li></ul>\n",
                                  "field_release_short_description[und][0][value]": "",
                                  "taxonomy_vocabulary_7[und][99]": 99, "op": "Save"})
-        self.assertEqual(proof, "https://www.drupal.org/project/drupack/releases/1.0.0-beta20")
+        self.assertEqual(proof, "https://classic.drupal.org/project/drupack/releases/1.0.0-beta20")
 
     def test_a_tag_the_form_no_longer_offers_is_read_back_and_not_posted(self):
         self.drupal_org(self.FIRST_STEP, "the release page")
         self.post("1.0.0-beta19", "<h4>Bug</h4>\n")
         self.assertEqual([sent for _, sent in self.requests], [None, None])
-        self.assertEqual(self.requests[1][0], "https://www.drupal.org/project/drupack/releases/1.0.0-beta19")
+        self.assertEqual(self.requests[1][0], "https://classic.drupal.org/project/drupack/releases/1.0.0-beta19")
 
     def test_a_form_drupal_refuses_stops_the_run_with_its_reason(self):
         refusal = '<div class="messages error"><h2>Error message</h2> The tag <em>1.0.0-beta20</em> is taken.</div>'

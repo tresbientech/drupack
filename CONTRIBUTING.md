@@ -57,7 +57,7 @@ Never push a version tag. To release `main`, dispatch `.github/workflows/upstrea
 
 The run's `node` job posts the release form on drupal.org as `nod_bot`. The `DRUPAL_ORG_SESSION` secret contains that session, which lasts about four weeks. `.github/workflows/release-node.yml` fails each morning once it expires. To renew it:
 
-1. Log in on `www.drupal.org` as `nod_bot` and open the [release form](https://www.drupal.org/node/add/project-release/3624016).
+1. Log in on `classic.drupal.org` as `nod_bot` and open the [release form](https://classic.drupal.org/node/add/project-release/3624016).
 2. In the developer tools' Network tab, copy the whole `Cookie` header of that request.
 3. Store it with `gh secret set DRUPAL_ORG_SESSION --repo tresbientech/drupack`, which prompts for the value.
 4. Close the window without logging out, since a logout ends the session.
