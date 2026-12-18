@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/ProtonMail/go-crypto v1.5.2
-	github.com/klauspost/compress v1.20.5
+	github.com/klauspost/compress v1.21.0
 	github.com/smallstep/truststore v0.13.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
@@ -14,6 +14,6 @@ require (
 require (
 	github.com/cloudflare/circl v1.6.5 // indirect
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
-	golang.org/x/crypto v0.61.0 // indirect
+	golang.org/x/crypto v0.62.0 // indirect
 	howett.net/plist v1.0.1 // indirect
 )
