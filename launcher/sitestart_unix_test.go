@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/cache"
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/fsguard"
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/localtls"
+	"git.tresbien.tech/tresbientech/drupack/launcher/internal/payload"
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/siteconfig"
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/state"
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/state/statetest"
@@ -42,39 +44,50 @@ func TestMint(t *testing.T) {
 	}
 }
 
-// The stub refuses user:login with Drush's text. A blocked uid 1 gives each
-// start's Login line a --name placeholder and prints no reason. Any other
-// refusal prints its reason and gives no placeholder.
-func TestLoginLineAfterAFailedMint(t *testing.T) {
-	project := t.TempDir()
-	site := &packagedStart{Facts: Facts{Launch: Launch{Invoked: "./demo"}, Data: "/var/lib/demo"}}
+// The stub answers Drush's user:login with link, or fails with the text in refused. folder and
+// site are the Login row that each prints.
+func TestEnter(t *testing.T) {
+	const url, link = "http://localhost:3787", "http://localhost:3787/user/reset/1/x"
+	const folder, site = "run ./demo drush user:login --uri=" + url, "run ./demo drush --data-dir '/srv/my site' user:login /admin/dashboard"
+	const lan = "No browser opens: 0.0.0.0:3787 accepts other computers over plain HTTP. Sign in from another computer only through a TLS proxy.\n"
 	for _, row := range []struct {
-		name, refusal, folder, site, reason string
+		name                       string
+		alone, noBrowser           bool
+		bind, link, refused        string
+		install, refusal           string
+		folder, site, page, reason string
+		noPage                     string
 	}{
-		{"blocked", "Account admin is blocked and thus cannot login. The user:unblock command may be helpful.",
-			"run ./drupack drush user:login --name=NAME --uri=http://localhost:3787",
-			"run ./demo drush --data-dir /var/lib/demo user:login --name=NAME /admin/dashboard", ""},
-		{"no database", "Unable to bootstrap Drupal.",
-			"run ./drupack drush user:login --uri=http://localhost:3787",
-			"run ./demo drush --data-dir /var/lib/demo user:login /admin/dashboard", "No login link: Unable to bootstrap Drupal.\n"},
+		{name: "a link", link: link, folder: link, site: link, page: link},
+		{name: "a link on every interface", bind: "0.0.0.0", link: link, folder: link, site: link, noPage: lan},
+		{name: "a link with --no-browser", noBrowser: true, link: link, folder: link, site: link},
+		{name: "nobody watches", alone: true, link: link, folder: folder, site: site},
+		{name: "nobody watches every interface", alone: true, bind: "0.0.0.0", link: link, folder: folder, site: site},
+		{name: "no database", refused: "Unable to bootstrap Drupal.", folder: folder, site: site, page: url, reason: "No login link: Unable to bootstrap Drupal.\n"},
+		{name: "a silent refusal on every interface", bind: "0.0.0.0", folder: folder, site: site, reason: "No login link.\n", noPage: lan},
+		{name: "a blocked uid 1", refused: "Account admin is blocked and thus cannot login. The user:unblock command may be helpful.",
+			folder: "run ./demo drush user:login --name=NAME --uri=" + url, site: "run ./demo drush --data-dir '/srv/my site' user:login --name=NAME /admin/dashboard", page: url},
+		{name: "no Drush", refusal: "it has no Drush", page: url, reason: "No login link: it has no Drush.\n"},
+		{name: "not installed", install: url + "/core/install.php", page: url + "/core/install.php"},
+		{name: "not installed on every interface", bind: "0.0.0.0", install: url + "/core/install.php", noPage: lan},
 	} {
-		stub := filepath.Join(t.TempDir(), "runtime")
-		if err := os.WriteFile(stub, []byte("#!/bin/sh\nprintf '%s' '"+row.refusal+"' >&2\nexit 1\n"), 0o700); err != nil {
-			t.Fatal(err)
+		if row.alone && payload.Terminal(os.Stdin) {
+			continue
 		}
-		f := Facts{Launch: Launch{Args: []string{"./drupack"}, Invoked: "./drupack", Entry: stub, ConsoleOwned: true}, URL: "http://localhost:3787", Script: "drush.php"}
-		var login string
-		var err error
-		reason := printed(t, &os.Stderr, func() { _, login, _, err = entrance(f, project, nil) })
-		if login != row.folder || err != nil {
-			t.Errorf("%s: folder Login = %q, %v, want %q", row.name, login, err, row.folder)
-		}
-		if reason != row.reason {
-			t.Errorf("%s: printed %q, want %q", row.name, reason, row.reason)
-		}
-		_, failure, err := mint(f, project)
-		if login := site.loginLine("", failure); login != row.site || err != nil {
-			t.Errorf("%s: site Login = %q, %v, want %q", row.name, login, err, row.site)
+		for engine, login := range map[bool]string{true: row.folder, false: row.site} {
+			bind := cmp.Or(row.bind, "127.0.0.1")
+			l := Launch{Args: []string{"./demo"}, Invoked: "./demo", Engine: engine, ConsoleOwned: !row.alone,
+				Entry: fakeRuntime(t, "printf '%s' '"+row.link+"'\nprintf '%s' '"+row.refused+"' >&2\n[ -n '"+row.link+"' ]")}
+			f := Facts{Launch: l, Data: "/srv/my site", URL: url}
+			var in entrance
+			var err error
+			reason := printed(t, &os.Stderr, func() {
+				in, err = enter(f, command{options: options{NoBrowser: row.noBrowser}}, startPlan{Bind: bind, Port: 3787}.address(), t.TempDir(), row.install, row.refusal)
+			})
+			want := rowText([][2]string{{"URL:", url}, {"Login:", login}, {"Install:", row.install}}) + row.noPage
+			if got := in.summary(); got != want || in.page != row.page || reason != row.reason || err != nil {
+				t.Errorf("%s, engine %t: summary %q, page %q, printed %q, %v; want %q, %q, %q", row.name, engine, got, in.page, reason, err, want, row.page, row.reason)
+			}
 		}
 	}
 }
@@ -437,10 +450,10 @@ func TestAHandoverToAnotherReleaseMintsNoLink(t *testing.T) {
 			}
 		})
 	})
-	if want := "fixture-site is already serving this Site data.\n\n  URL:   https://localhost:9000/\n"; out != want {
+	if want := "fixture-site is already serving this Site data.\n\n  URL:     https://localhost:9000/\n"; out != want {
 		t.Errorf("printed %q, want %q", out, want)
 	}
-	if want := "No login link: the running server is from another release. To start this one, first run ./fixture-site stop --data-dir " + f.data + ".\n"; failure != want {
+	if want := "No login link: the running server is from another release. To start this one, first run ./fixture-site stop --data-dir '" + f.data + "'.\n"; failure != want {
 		t.Errorf("printed %q on standard error, want %q", failure, want)
 	}
 	if got := minted(); got != nil {

@@ -59,7 +59,7 @@ func runStatus(l Launch, c command, out io.Writer) error {
 	if plan.Static != nil {
 		static = plan.Static.URL
 	}
-	rows := [][2]string{{"URL:   ", strings.TrimSuffix(plan.URL, "/")}, {"Static:", static}}
+	rows := [][2]string{{"URL:", strings.TrimSuffix(plan.URL, "/")}, {"Static:", static}}
 	how := ""
 	if recorded {
 		logs := ""
@@ -71,11 +71,9 @@ func runStatus(l Launch, c command, out io.Writer) error {
 		for _, word := range record.Words {
 			words = append(words, shellWord(word, runtime.GOOS == "windows"))
 		}
-		rows = append(rows, [][2]string{{"Logs:  ", l.shown(logs)}, {"From:  ", l.shown(record.Cwd)}, {"Words: ", strings.Join(words, " ")}}...)
+		rows = append(rows, [][2]string{{"Logs:", l.shown(logs)}, {"From:", l.shown(record.Cwd)}, {"Words:", strings.Join(words, " ")}}...)
 	}
-	var summary strings.Builder
-	writeRows(&summary, rows)
-	fmt.Fprintf(out, "%s serves %s%s.\n\n%s", l.Name, l.shown(named), how, summary.String())
+	fmt.Fprintf(out, "%s serves %s%s.\n\n%s", l.Name, l.shown(named), how, rowText(rows))
 	report, err := drushStatus(l, c, named, drushWait)
 	if err != nil {
 		reason, _, _ := strings.Cut(err.Error(), "\n")

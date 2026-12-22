@@ -753,7 +753,8 @@ describes.
 A listener beyond loopback, such as `--listen 0.0.0.0:7225`, serves plain HTTP.
 The login link, the password and the session cookie cross the network
 unencrypted. Put a TLS proxy in front of the site before anyone signs in from
-another computer. Such a start prints the login link and opens no browser.
+another computer. Such a start prints the login link and opens no browser. It
+prints the reason when a person watches it.
 
 ## `drush`
 

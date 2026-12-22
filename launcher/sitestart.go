@@ -64,8 +64,6 @@ type packagedStart struct {
 	typedData string
 	// installed reports whether check found an installed site before the claim.
 	installed bool
-	// listen is the IP:PORT text the refusals name.
-	listen string
 }
 
 func (s *packagedStart) fromCwd(path string) string {
@@ -82,9 +80,14 @@ func (s *packagedStart) detach() (log, stopTarget string, err error) {
 	}
 	// The stop command names the Site data the way the reader did, or not at all.
 	if written := s.c.options.DataDir; written != defaultDataDir {
-		stopTarget = " --data-dir " + shellWord(written, runtime.GOOS == "windows")
+		stopTarget = dataDirWords(written)
 	}
 	return logsDir(false, state.At(data)) + "server.log", stopTarget, nil
+}
+
+// dataDirWords names the Site data at path in a printed command.
+func dataDirWords(path string) string {
+	return " --data-dir " + shellWord(path, runtime.GOOS == "windows")
 }
 
 func (s *packagedStart) check() (checked, error) {
@@ -105,8 +108,8 @@ func (s *packagedStart) check() (checked, error) {
 	}
 	s.installed = owed.Installed
 	target := siteTarget(s.site)
-	s.listen = cmp.Or(o.Listen, target.DefaultListen)
-	bind, port, err := parseListen(s.listen, "--listen")
+	listen := cmp.Or(o.Listen, target.DefaultListen)
+	bind, port, err := parseListen(listen, "--listen")
 	if err != nil {
 		return checked{}, err
 	}
@@ -121,7 +124,7 @@ func (s *packagedStart) check() (checked, error) {
 		}
 	}
 	return checked{
-		listen: s.listen, bind: bind, port: port,
+		listen: listen, bind: bind, port: port,
 		alias: cmp.Or(s.site.Subdomain, l.Name), fallback: unresolvedHost,
 		static: s.site.Static != nil, noun: "site",
 	}, nil
@@ -367,45 +370,27 @@ func personPresent(l Launch) bool {
 	return payload.Terminal(os.Stdin) || l.ConsoleOwned || l.Child != nil && l.Child.person
 }
 
-// held answers a start whose Site data another server holds. A holder still
-// preparing has no site to hand over.
-func (s *packagedStart) held(plan startPlan) error {
+// held hands a person the running site. Two FrankenPHP processes over one database and one
+// runtime directory would corrupt both. A holder still preparing has no site to hand over.
+func (s *packagedStart) held(plan startPlan) (served string, in entrance, err error) {
 	if !s.installed {
-		return fmt.Errorf("Another %s start is preparing this Site data: %s", s.Launch.Name, s.Data)
+		return "", in, fmt.Errorf("Another %s start is preparing this Site data: %s", s.Name, s.Data)
 	}
-	a, err := heldAddress(state.At(s.Data), s.Launch.Name, siteTarget(s.site), plan)
+	a, err := heldAddress(state.At(s.Data), s.Name, siteTarget(s.site), plan)
 	if err != nil {
-		return err
+		return "", in, err
 	}
-	url := a.URL()
 	if !personPresent(s.Launch) {
-		return fmt.Errorf("%s already serves this Site data at %s: %s", s.Launch.Name, url, s.Data)
+		return "", in, fmt.Errorf("%s already serves this Site data at %s: %s", s.Name, a.URL(), s.Data)
 	}
-	// Two FrankenPHP processes over one database and one runtime directory would
-	// corrupt both, so the start hands its reader the running site instead.
-	link, login := "", ""
-	switch s.Facts, err = lastStartSite(s.Facts, s.site, a); {
-	case errors.Is(err, errOtherRelease):
-		fmt.Fprintf(os.Stderr, "No login link: the running server is from another release. To start this one, first run %s stop --data-dir %s.\n", s.Invoked, s.Data)
-	case err != nil:
-		return err
-	default:
-		var failure string
-		if link, failure, err = mint(s.Facts, s.Bin, dashboard); err != nil {
-			return err
-		}
-		if link == "" {
-			explainMintFailure(failure)
-		}
-		login = s.loginLine(link, failure)
+	refusal := ""
+	if s.Facts, err = lastStartSite(s.Facts, s.site, a); errors.Is(err, errOtherRelease) {
+		refusal = fmt.Sprintf("the running server is from another release. To start this one, first run %s stop%s", s.Invoked, dataDirWords(s.Data))
+	} else if err != nil {
+		return "", in, err
 	}
-	var summary strings.Builder
-	writeRows(&summary, [][2]string{{"URL:  ", url}, {"Login:", login}})
-	fmt.Printf("%s is already serving this Site data.\n\n%s", s.Launch.Name, summary.String())
-	if page := s.c.browserPage(true, a.Bind, link, url); page != "" {
-		openBrowser(page)
-	}
-	return nil
+	in, err = enter(s.Facts, s.c, a, s.Bin, "", refusal)
+	return s.Name + " is already serving this Site data.", in, err
 }
 
 // dashboard is the page that a site's login link opens.
@@ -432,39 +417,6 @@ func mint(f Facts, directory string, path ...string) (link, failure string, err 
 		return "", strings.Join(strings.Fields(reason.String()), " "), nil
 	}
 	return link, "", nil
-}
-
-// explainMintFailure prints the reason Drush gave for minting no login link. A
-// blocked uid 1 gets no line: the start names no account state.
-func explainMintFailure(reason string) {
-	if adminBlocked(reason) {
-		return
-	}
-	if reason = strings.TrimRight(reason, ". "); reason != "" {
-		reason = ": " + reason
-	}
-	fmt.Fprintf(os.Stderr, "No login link%s.\n", reason)
-}
-
-// adminBlocked reports whether Drush refused to mint because uid 1 is blocked.
-// The text is Drush's user:login refusal for a blocked account.
-func adminBlocked(failure string) bool {
-	return strings.Contains(failure, "is blocked and thus cannot login")
-}
-
-// nameOption is the user:login option the login command adds after a failed
-// mint: a blocked uid 1 leaves the reader to name the account.
-func nameOption(failure string) string {
-	if adminBlocked(failure) {
-		return " --name=NAME"
-	}
-	return ""
-}
-
-// loginLine is the Login line of a summary: link, or the command that mints
-// one after a mint that failed with failure.
-func (s *packagedStart) loginLine(link, failure string) string {
-	return cmp.Or(link, fmt.Sprintf("run %s drush --data-dir %s user:login%s %s", s.Invoked, s.Data, nameOption(failure), dashboard))
 }
 
 // prepare lays the application, runs PHP's prepare, whose step lines and
@@ -501,46 +453,16 @@ func (s *packagedStart) prepare(plan startPlan, choice localtls.Choice, accessLo
 	if err := layTranslations(application, filepath.Join(s.Files, "translations")); err != nil {
 		return ready{}, err
 	}
-	// A start hands a person a one-time login link for uid 1. A start that
-	// generated the password has no other way in, so it fails when the mint fails.
-	// An adopted site keeps its own accounts and serves without the link.
-	// The link is a credential: a start nobody watches prints the command for
-	// one, so no log holds a link.
-	person, link, failure := personPresent(l), "", ""
-	if person {
-		if link, failure, err = mint(s.Facts, application, dashboard); err != nil {
-			return ready{}, err
-		}
-		if link == "" {
-			if prepared.Credentials && !prepared.Adopted {
-				return ready{}, errors.New("Cannot obtain a one-time login link for the administrator account")
-			}
-			explainMintFailure(failure)
-		}
+	in, err := enter(s.Facts, s.c, plan.address(), application, "", "")
+	if err != nil {
+		return ready{}, err
 	}
-	static := ""
-	if plan.Static != nil {
-		static = plan.Static.URL
+	// A start that generated the password has no other way in. An adopted site keeps its own
+	// accounts and serves without the link.
+	if personPresent(l) && in.link == "" && prepared.Credentials && !prepared.Adopted {
+		return ready{}, errors.New("Cannot obtain a one-time login link for the administrator account")
 	}
 	logs := logsDir(false, state.At(s.Data))
-	var summary strings.Builder
-	// The addresses and paths only, never a readiness claim: the server announces that itself.
-	writeRows(&summary, [][2]string{
-		{"URL:      ", plan.URL},
-		{"Login:    ", s.loginLine(link, failure)},
-		{"Static:   ", static},
-		{"Site data:", l.shown(s.Data)},
-		{"Logs:     ", l.shown(logs)},
-		{"Access:   ", l.shown(accessLog)},
-		{"Errors:   ", l.shown(errorLog)},
-	})
-	if link != "" && !localtls.Loopback(plan.Bind) {
-		fmt.Fprintf(&summary, "No browser opens: %s accepts other computers over plain HTTP. Sign in from another computer only through a TLS proxy.\n", s.listen)
-	}
-	summary.WriteString(nameHint(choice) + trustHint(l, choice))
-	// The server opens the browser once the site answers.
-	s.Open = s.c.browserPage(person, plan.Bind, link, plan.URL)
-	summary.WriteString("Starting the web server.\n")
 	config := caddyfile.Config{
 		Mode: caddyfile.Site, ID: siteToken(s.Data, l.FoldCase),
 		Docroot: application + "/" + site.Docroot, Mercure: s.Hub,
@@ -551,7 +473,7 @@ func (s *packagedStart) prepare(plan startPlan, choice localtls.Choice, accessLo
 	}
 	s.Alias = choice.Alias
 	// The server names the cache entry's executable, which ps and Tome's children read.
-	return ready{facts: s.Facts, config: config, summary: summary.String(), rules: application, argv0: l.Entry, cwd: application}, nil
+	return ready{facts: s.Facts, config: config, in: in, folder: [2]string{"Site data:", l.shown(s.Data)}, logs: logs, rules: application, argv0: l.Entry, cwd: application}, nil
 }
 
 // siteToken names one Site data in the readiness probe and the PHP cache id.

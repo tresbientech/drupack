@@ -50,7 +50,7 @@ type siteFixture struct {
 func newSite(t *testing.T, site siteconfig.Site) siteFixture {
 	t.Helper()
 	root := realDir(t)
-	f := siteFixture{application: filepath.Join(root, "app"), cwd: filepath.Join(root, "reader"), data: filepath.Join(root, "reader", "data")}
+	f := siteFixture{application: filepath.Join(root, "app"), cwd: filepath.Join(root, "reader"), data: filepath.Join(root, "reader", "site data")}
 	if err := os.MkdirAll(f.application, 0o700); err != nil {
 		t.Fatal(err)
 	}

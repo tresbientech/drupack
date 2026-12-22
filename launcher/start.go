@@ -185,8 +185,9 @@ type startMode interface {
 	check() (checked, error)
 	// stage resolves the folders the start serves and keeps its state in.
 	stage(plan startPlan) (staged, error)
-	// held answers a start whose lease another server holds.
-	held(plan startPlan) error
+	// held answers a start whose lease another server holds: the line that says what the
+	// server serves, and the way in.
+	held(plan startPlan) (served string, in entrance, err error)
 	// prepare runs under the lease, once the Listener record is written, and
 	// prints its progress.
 	prepare(plan startPlan, choice localtls.Choice, accessLog, errorLog string, proxies []string) (ready, error)
@@ -217,8 +218,11 @@ type staged struct {
 type ready struct {
 	facts  Facts
 	config caddyfile.Config
-	// summary is the addresses and paths start prints before it becomes the server.
-	summary string
+	in     entrance
+	// folder is the summary's row for what the start serves, and logs the folder of its
+	// logs, or "".
+	folder [2]string
+	logs   string
 	// rules, argv0 and cwd are execServer's.
 	rules, argv0, cwd string
 }
@@ -289,7 +293,15 @@ func start(l Launch, c command) error {
 		return err
 	}
 	if lease == nil {
-		return mode.held(plan)
+		served, in, err := mode.held(plan)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%s\n\n%s", served, in.summary())
+		if in.page != "" {
+			openBrowser(in.page)
+		}
+		return nil
 	}
 	// The previous server's stop record outlives it. status reads a held lease
 	// with no record as a start still preparing.
@@ -313,8 +325,15 @@ func start(l Launch, c command) error {
 	if err != nil {
 		return err
 	}
-	ready.facts.TrustedProxies = proxies
-	fmt.Print(ready.summary)
+	// The server opens the browser once the site answers.
+	ready.facts.TrustedProxies, ready.facts.Open = proxies, ready.in.page
+	static := ""
+	if plan.Static != nil {
+		static = plan.Static.URL
+	}
+	// The addresses and paths only, never a readiness claim: the server announces that itself.
+	fmt.Print(ready.in.summary([2]string{"Static:", static}, ready.folder, [2]string{"Logs:", l.shown(ready.logs)},
+		[2]string{"Access:", l.shown(accessLog)}, [2]string{"Errors:", l.shown(errorLog)}), nameHint(choice), trustHint(l, choice), "Starting the web server.\n")
 	return execServer(ready.facts, staged.dir, lease, ready.config, choice, plan, ready.rules, ready.argv0, ready.cwd)
 }
 
@@ -443,31 +462,32 @@ func (e *engineStart) stage(plan startPlan) (staged, error) {
 	return staged{dir: e.entry, logDir: fsguard.Canonical(e.entry.Path()), answered: answered}, nil
 }
 
-// held hands a person the project another start serves: its address, a login
-// link or the install address, and a browser on the page.
-func (e *engineStart) held(plan startPlan) error {
+// enter returns the way into the project served at a, with what its last start left.
+func (e *engineStart) enter(a Address) (entrance, error) {
+	var err error
+	if e.Facts, err = lastStartFolder(e.Facts, e.engineProject, a); err != nil {
+		return entrance{}, err
+	}
+	install, refusal := "", ""
+	if e.installed != nil && !*e.installed {
+		install = e.URL + "/core/install.php"
+	} else if e.Script == "" {
+		refusal = e.project + " has no Drush. composer require drush/drush adds one"
+	}
+	return enter(e.Facts, e.c, a, e.project, install, refusal)
+}
+
+func (e *engineStart) held(plan startPlan) (served string, in entrance, err error) {
 	l := e.Launch
 	if !personPresent(l) {
-		return fmt.Errorf("%s already serves %s", l.Name, e.project)
+		return "", in, fmt.Errorf("%s already serves %s", l.Name, e.project)
 	}
 	a, err := heldAddress(e.entry, l.Name, engineTarget(), plan)
 	if err != nil {
-		return err
+		return "", in, err
 	}
-	if e.Facts, err = lastStartFolder(e.Facts, e.engineProject, a); err != nil {
-		return err
-	}
-	link, login, install, err := entrance(e.Facts, e.project, e.installed)
-	if err != nil {
-		return err
-	}
-	var summary strings.Builder
-	writeRows(&summary, [][2]string{{"URL:    ", e.URL}, {"Login:  ", login}, {"Install:", install}})
-	fmt.Printf("%s already serves %s.\n\n%s", l.Name, l.shown(e.project), summary.String())
-	if page := e.c.browserPage(true, a.Bind, link, install, e.URL); page != "" {
-		openBrowser(page)
-	}
-	return nil
+	in, err = e.enter(a)
+	return fmt.Sprintf("%s already serves %s.", l.Name, l.shown(e.project)), in, err
 }
 
 func (e *engineStart) prepare(plan startPlan, choice localtls.Choice, accessLog, errorLog string, proxies []string) (ready, error) {
@@ -480,11 +500,7 @@ func (e *engineStart) prepare(plan startPlan, choice localtls.Choice, accessLog,
 			return ready{}, err
 		}
 	}
-	var err error
-	if e.Facts, err = lastStartFolder(e.Facts, e.engineProject, plan.address()); err != nil {
-		return ready{}, err
-	}
-	link, login, install, err := entrance(e.Facts, e.project, e.installed)
+	in, err := e.enter(plan.address())
 	if err != nil {
 		return ready{}, err
 	}
@@ -495,24 +511,6 @@ func (e *engineStart) prepare(plan startPlan, choice localtls.Choice, accessLog,
 		logs = logsDir(true, e.entry)
 		caddyLog = logs + "caddy.log"
 	}
-	static := ""
-	if plan.Static != nil {
-		static = plan.Static.URL
-	}
-	var summary strings.Builder
-	writeRows(&summary, [][2]string{
-		{"URL:    ", e.URL},
-		{"Login:  ", login},
-		{"Install:", install},
-		{"Static: ", static},
-		{"Project:", l.shown(e.project)},
-		{"Logs:   ", l.shown(logs)},
-		{"Access: ", l.shown(accessLog)},
-		{"Errors: ", l.shown(errorLog)},
-	})
-	summary.WriteString(nameHint(choice) + trustHint(l, choice) + "Starting the web server.\n")
-	// The server opens the browser once the site answers.
-	e.Open = e.c.browserPage(personPresent(l), plan.Bind, link, install, e.URL)
 	config := caddyfile.Config{Mode: caddyfile.Engine, ID: filepath.Base(e.entry.Path()), Docroot: e.docroot, Mercure: e.Hub, LogPath: caddyLog, AccessLog: accessLog, ErrorLog: errorLog, TrustedProxies: proxies}
 	if plan.Static != nil {
 		// The server creates no export directory.
@@ -520,7 +518,7 @@ func (e *engineStart) prepare(plan startPlan, choice localtls.Choice, accessLog,
 	}
 	// The server runs no Drush.
 	e.Script = ""
-	return ready{facts: e.Facts, config: config, summary: summary.String(), rules: e.project, argv0: l.Args[0], cwd: e.project}, nil
+	return ready{facts: e.Facts, config: config, in: in, folder: [2]string{"Project:", l.shown(e.project)}, logs: logs, rules: e.project, argv0: l.Args[0], cwd: e.project}, nil
 }
 
 // engineStaticRoot returns the directory Tome exports into: the project's tome_static_directory,
@@ -614,43 +612,6 @@ func serveArguments(argv0, file string, config caddyfile.Config) []string {
 		arguments = append(arguments, config.Mercure.ProjectRules)
 	}
 	return arguments
-}
-
-// entrance returns the install address of a site not installed yet, or the
-// login of an installed one: link is the one-time login link a browser opens,
-// login the Login line, which holds the link or the command that mints one.
-// Each may be empty. installed is nil when the probe cannot tell.
-func entrance(f Facts, project string, installed *bool) (link, login, install string, err error) {
-	if installed != nil && !*installed {
-		return "", "", f.URL + "/core/install.php", nil
-	}
-	if f.Script == "" {
-		fmt.Fprintf(os.Stderr, "No login link: %s has no Drush. composer require drush/drush adds one.\n", project)
-		return "", "", "", nil
-	}
-	// The link is a credential: a start nobody watches prints the command for
-	// one, so no log holds a link.
-	if !personPresent(f.Launch) {
-		return "", folderLoginLine(f.Invoked, f.URL, ""), "", nil
-	}
-	link, failure, err := mint(f, project)
-	if err != nil {
-		return "", "", "", err
-	}
-	if link == "" {
-		// The folder's own settings may block uid 1 or name no reachable database yet;
-		// the server still starts, and Drupal's own error page says which.
-		explainMintFailure(failure)
-		return "", folderLoginLine(f.Invoked, f.URL, failure), "", nil
-	}
-	return link, link, "", nil
-}
-
-// folderLoginLine is the Login line that names the command minting a login link
-// for the project served at url, after a mint that failed with failure. invoked
-// is the word that runs this executable.
-func folderLoginLine(invoked, url, failure string) string {
-	return fmt.Sprintf("run %s drush user:login%s --uri=%s", invoked, nameOption(failure), url)
 }
 
 // storeBundle writes an HTTPS start's CA bundle into entry. An HTTP start deletes it, so

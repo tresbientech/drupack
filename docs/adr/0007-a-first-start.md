@@ -42,7 +42,7 @@ A first start turns an empty directory of the Site data into an installed site. 
 These rules cover the other starts, the browser, a failed mint and an adopted site:
 
 - Any other start mints no link. It prints the command that mints one: `NAME drush --data-dir DIR user:login /admin/dashboard` for a site, `NAME drush user:login --uri=URL` for a project folder. `NAME` is the path that the reader ran, such as `./drupack`.
-- `--no-browser`, a bind address outside loopback, or a start that nobody watches opens no browser.
+- `--no-browser`, a bind address outside loopback, or a start that nobody watches opens no browser. For the bind address, a start that a person watches prints the reason.
 - A failed mint prints Drush's reason and the command, then serves. It fails the start when the start generated the password and adopted no site.
 - When uid 1 is blocked and Drush fails on it, the start prints no reason, and the printed command includes `--name=NAME`. The reader chooses the account; Drupack picks none.
 - An adopted site has its own accounts and needs no link.

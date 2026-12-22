@@ -248,7 +248,8 @@ func TestFolderHeldRefusesWhenNobodyWatches(t *testing.T) {
 		t.Skip("a terminal on stdin makes the start hand over")
 	}
 	e := engineStart{Facts: Facts{Launch: Launch{Name: "drupack", Engine: true}}, engineProject: engineProject{project: "/work/site"}}
-	if err, want := e.held(startPlan{}), "drupack already serves /work/site"; err == nil || err.Error() != want {
+	_, _, err := e.held(startPlan{})
+	if want := "drupack already serves /work/site"; err == nil || err.Error() != want {
 		t.Errorf("an unwatched second start: %v, want %q", err, want)
 	}
 }
