@@ -200,6 +200,10 @@ WAIT_TABLE = [
 WAITS = {wait.name: wait for wait in WAIT_TABLE}
 
 
+# Ports that pick_port returned, so that no site and no static listener gets the port of another.
+_picked = set()
+
+
 def pick_port():
     """A free port on 127.0.0.1 whose successor is free too: a site with a static listener binds both.
 
@@ -210,12 +214,15 @@ def pick_port():
     """
     while True:
         port = random.randrange(20000, 32767)
+        if _picked & {port - 1, port, port + 1}:
+            continue
         try:
             for candidate in (port, port + 1):
                 with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
                     probe.bind(("127.0.0.1", candidate))
         except OSError:
             continue
+        _picked.add(port)
         return port
 
 

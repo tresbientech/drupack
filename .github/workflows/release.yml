@@ -250,7 +250,7 @@ jobs:
               gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" >"$RUNNER_TEMP/$name.zip"
               unzip -q "$RUNNER_TEMP/$name.zip" -d "$RUNNER_TEMP/$name"
               zstd -dc "$RUNNER_TEMP/$name/image.tar.zst" | docker load
-              docker push "$image"
+              bash build/release/push-image.sh "$image"
             done
           }
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
@@ -321,7 +321,7 @@ jobs:
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           for prefix in $IMAGE_TAGS; do
             docker tag drupack-job "ghcr.io/$GITHUB_REPOSITORY-build:$prefix-$GITHUB_SHA"
-            docker push "ghcr.io/$GITHUB_REPOSITORY-build:$prefix-$GITHUB_SHA"
+            bash build/release/push-image.sh "ghcr.io/$GITHUB_REPOSITORY-build:$prefix-$GITHUB_SHA"
           done
           printf 'image=%s\n' "$(docker inspect --format '{{index .RepoDigests 0}}' drupack-job)" >>"$GITHUB_OUTPUT"
 
