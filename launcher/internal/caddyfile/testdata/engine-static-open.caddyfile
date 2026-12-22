@@ -82,10 +82,12 @@
 		# files/.htaccess. 404, ahead of the 403 below.
 		@publicStoragePhp path_regexp "(?i)^/(sites/[^/]+/files/|files/).*\.php[. ]*(/|$)"
 		respond @publicStoragePhp 404
-		# .htaccess 143-149. The core exemption is anchored at the root and takes no tail.
+		# .htaccess 143-149. Each exemption is anchored at the root and takes no tail. The second
+		# is the script that the .htaccess of the Statistics module allows.
 		@phpBelowRoot {
 			path_regexp "(?i)^/(.+/.*|autoload)\.php[. ]*(/|$)"
 			not path_regexp "^/core/([^/]+|modules/system/tests/(https?|modules/legacy_front_controller_test/test_index))\.php$"
+			not path_regexp "^/modules/[^/]+/statistics/statistics\.php$"
 		}
 		respond @phpBelowRoot 403
 		# A directory request php_server would rewrite to its index.php after these guards.
@@ -229,10 +231,12 @@
 			# files/.htaccess. 404, ahead of the 403 below.
 			@publicStoragePhp path_regexp "(?i)^/(sites/[^/]+/files/|files/).*\.php[. ]*(/|$)"
 			respond @publicStoragePhp 404
-			# .htaccess 143-149. The core exemption is anchored at the root and takes no tail.
+			# .htaccess 143-149. Each exemption is anchored at the root and takes no tail. The second
+			# is the script that the .htaccess of the Statistics module allows.
 			@phpBelowRoot {
 				path_regexp "(?i)^/(.+/.*|autoload)\.php[. ]*(/|$)"
 				not path_regexp "^/core/([^/]+|modules/system/tests/(https?|modules/legacy_front_controller_test/test_index))\.php$"
+				not path_regexp "^/modules/[^/]+/statistics/statistics\.php$"
 			}
 			respond @phpBelowRoot 403
 			# A directory request php_server would rewrite to its index.php after these guards.

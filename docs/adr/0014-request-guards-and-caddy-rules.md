@@ -13,6 +13,7 @@ Drupal's hardening is in Apache files that Caddy never reads. They are the root 
 - A rule on a script is case-insensitive and ends with `[. ]*(/|$)`. FrankenPHP executes a script followed by a PATH_INFO suffix, and Win32 strips trailing dots and spaces from a path component.
 - A rule on a name that is not a script takes no PATH_INFO tail. A Drupal path such as `/clients/acme.inc/edit` reaches Drupal. The CVS names follow the letter case of Apache.
 - Exemptions stay case-sensitive and take no tail: `core/*.php`, core's two test front controllers, and `/.well-known/` with no dotted segment below it.
+- Caddy reads no `.htaccess` of a contrib module. The Statistics module allows its own script there. The guards exempt `statistics/statistics.php` in a folder directly under `modules/`.
 - A denied directory answers 403 when it exists, in the filesystem's letter case. A directory request answers 403 when its `index.php` is below the root.
 
 ### Raw paths
@@ -53,6 +54,8 @@ Drupal's hardening is in Apache files that Caddy never reads. They are the root 
 ## Reason
 
 Caddy applies none of Apache's protections by default. An unguarded Drupack site would serve settings, vendor code and backup files that Apache hides. Generating `guards.caddy` from core's `.htaccess` fails. RE2 has no lookahead, Apache has semantics that Caddy lacks, and the redirect and aggregate blocks end up hand-written. A hash test signals drift.
+
+A module script gets its own line in the guards. A project setting for more scripts could open one that no `.htaccess` allows.
 
 The project snippet runs after the guards so that a project cannot loosen a refusal by accident. A rule on a guarded path is dead text, and the docs describe this. Drupack checks no directive in the file, because only the project's author writes it. A `--watch` reload would not help: the import target is fixed at start, so a file created later waits for a restart anyway.
 
