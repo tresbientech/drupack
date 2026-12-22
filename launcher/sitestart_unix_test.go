@@ -355,6 +355,58 @@ func TestSiteDrushRefusesARecordedFilesFolderWithoutItsLink(t *testing.T) {
 	}
 }
 
+// The stub writes the call it gets, then a link. The running server serves the copy in
+// Site data at the recorded address, whatever this start planned.
+func TestAHandoverMintsFromTheApplicationInSiteData(t *testing.T) {
+	f := newSite(t, siteconfig.Site{Port: 7225, Writable: []string{"web/themes/custom"}})
+	f.record(t, `{"listen":"127.0.0.1:9000","host":"localhost","scheme":"http"}`)
+	app := filepath.Join(f.data, "app")
+	if err := os.Mkdir(app, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	seen, stub := filepath.Join(t.TempDir(), "seen"), filepath.Join(t.TempDir(), "runtime")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$2\" \"$DRUPACK_RUNTIME_APP_DIR\" \"$DRUPACK_DRUSH_SCRIPT\" \"$DRUPACK_RUNTIME_HOST\" > '" + seen + "'\necho http://localhost:9000/user/reset/1/x\n"
+	if err := os.WriteFile(stub, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	l := f.launch()
+	l.Entry, l.ConsoleOwned = stub, true
+	s := packagedStart{Facts: Facts{Launch: l, Data: f.data, Host: "planned"}, installed: true, c: parseLine(t, false, "--no-browser")}
+	s.site.Writable = []string{"web/themes/custom"}
+	if err := s.held(startPlan{Bind: "127.0.0.1", Port: 7225, Host: "planned"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(seen)
+	if want := strings.Join([]string{app + "/drush", app, filepath.Join(app, cache.DrushScript), "localhost", ""}, "\n"); err != nil || string(got) != want {
+		t.Errorf("the mint ran with\n%s%v, want\n%s", got, err, want)
+	}
+}
+
+func TestSiteCheckRefusesACachePathCaddyReadsAsAGlob(t *testing.T) {
+	stub := filepath.Join(t.TempDir(), "runtime")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\necho '{\"installed\": false}'\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, writable := range [][]string{nil, {"web/themes/custom"}} {
+		site := siteconfig.Site{Port: 7225, Writable: writable}
+		f := newSite(t, site)
+		l := f.launch()
+		l.Entry, l.Application = stub, filepath.Join(realDir(t), "site[1]")
+		if err := os.Mkdir(l.Application, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := siteconfig.Write(site, l.Application); err != nil {
+			t.Fatal(err)
+		}
+		s := packagedStart{Facts: Facts{Launch: l}, c: parseLine(t, false, "--foreground"), cwd: f.cwd}
+		_, err := s.check()
+		want := "The cache directory must not contain {, }, [, ], * or ?: " + l.Application
+		if writable == nil && (err == nil || err.Error() != want) || writable != nil && err != nil {
+			t.Errorf("writable %q: check = %v", writable, err)
+		}
+	}
+}
+
 // The stub answers the check operation, so the site start reaches its brace
 // refusals. Each Site data or files path holds a brace typed or behind a link.
 func TestSiteStartRefusesBraces(t *testing.T) {

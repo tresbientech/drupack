@@ -4,7 +4,8 @@ name: Runner retry
 # macOS arm64 runners run short since November 2026. A Release or Site build
 # run whose red jobs all found no runner gets its failed jobs rerun here, up to
 # 3 times. upstream.yml reruns the candidate runs that it waits for, through
-# wait-for-run.sh, so this workflow leaves candidate branches alone.
+# wait-for-run.sh, so this workflow leaves their branches alone, candidate/ for
+# a named version and upstream/ for a bump.
 on:
   workflow_run:
     workflows: [Release, Site build]
@@ -21,6 +22,7 @@ jobs:
       contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion)
       && github.event.workflow_run.run_attempt < 4
       && !startsWith(github.event.workflow_run.head_branch, 'candidate/')
+      && !startsWith(github.event.workflow_run.head_branch, 'upstream/')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

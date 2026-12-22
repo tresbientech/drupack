@@ -114,6 +114,12 @@ func (s *packagedStart) check() (checked, error) {
 	if err := caddyfile.RefuseRoot("--data-dir", fsguard.Canonical(s.typedData)); err != nil {
 		return checked{}, err
 	}
+	// A site with writable directories serves its copy in Site data.
+	if len(s.site.Writable) == 0 {
+		if err := caddyfile.RefuseRoot("The cache directory", fsguard.Canonical(l.Application)); err != nil {
+			return checked{}, err
+		}
+	}
 	return checked{
 		listen: s.listen, bind: bind, port: port,
 		alias: cmp.Or(s.site.Subdomain, l.Name), fallback: unresolvedHost,
@@ -386,13 +392,19 @@ func (s *packagedStart) held(plan startPlan) error {
 	}
 	if a.Recorded {
 		bind, url = a.Bind, siteURL(a.Scheme, a.Host, a.Port)
+		s.Host, s.URL = a.Host, url
 	}
 	if !personPresent(s.Launch) {
 		return fmt.Errorf("%s already serves this Site data at %s: %s", s.Launch.Name, url, s.Data)
 	}
 	// Two FrankenPHP processes over one database and one runtime directory would
 	// corrupt both, so the start hands its reader the running site instead.
-	link, failure, err := s.login(s.Launch.Application, url)
+	application := s.Launch.Application
+	if len(s.site.Writable) > 0 {
+		application = fsguard.Canonical(cache.SiteApp(s.Data))
+		s.SiteApp = application
+	}
+	link, failure, err := s.login(application, url)
 	if err != nil {
 		return err
 	}

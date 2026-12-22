@@ -141,7 +141,7 @@ func run() error {
 func parseTarget(target string) (platform, arch, libc string, err error) {
 	for candidate, goarch := range payload.Platforms {
 		for _, known := range payload.Libcs {
-			if payload.Target(candidate, known.Name) == target {
+			if payload.Target(candidate, known.Name) == target && (known.Suffix == "" || !siteconfig.Native(candidate)) {
 				return candidate, goarch, known.Name, nil
 			}
 		}

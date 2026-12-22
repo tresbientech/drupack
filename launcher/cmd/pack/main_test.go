@@ -79,7 +79,7 @@ func TestParseTarget(t *testing.T) {
 			t.Errorf("parseTarget(%q) = %s %s %s, %v; want %v", target, platform, arch, libc, err, want)
 		}
 	}
-	for _, target := range []string{"", "linux", "linux-riscv64", "linux-amd64-uclibc", "amd64"} {
+	for _, target := range []string{"", "linux", "linux-riscv64", "linux-amd64-uclibc", "amd64", "macos-arm64-musl", "windows-amd64-musl"} {
 		if _, _, _, err := parseTarget(target); err == nil {
 			t.Errorf("parseTarget(%q) accepted a name outside targets.json", target)
 		}
