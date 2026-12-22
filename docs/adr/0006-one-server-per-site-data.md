@@ -12,6 +12,7 @@ Two FrankenPHP processes over one database and one runtime directory corrupt bot
 - On Unix the lock is on an open descriptor that survives the exec into the server. The kernel releases it on a kill. On Windows the launcher waits for the runtime, so the lock stays on its handle.
 - The same lease covers initialization. No separate startup lock exists.
 - A start that cannot take the lease stops. When a person watches and the site is installed, it hands over. It prints the URL and a login link when one is minted. It opens a browser on the link or else the URL, and exits 0. A project folder hands over the same way, with `/core/install.php` in place of the link when it has no installed site.
+- A site with writable directories can have a server from another release. Its handover prints the URL, no login link and the command that stops the server. This release's Drush would run on the other release's application.
 - A browser that the server opens has no lease.
 - No route answers a readiness probe. A port probe checks one thing: whether another program uses the address.
 
@@ -19,6 +20,7 @@ Two FrankenPHP processes over one database and one runtime directory corrupt bot
 
 - Every start writes `listener` in its state directory: the addresses, the permitted host and the scheme.
 - `drush` and `export` read the record as their default. `--listen` and `--host` typed on the command line take precedence.
+- A start writes its CA bundle, its hub secrets and a site's own application, then reads them back. `drush`, `export`, `status`, every login link and both handovers read them through the same function.
 - A handover reads the record alone and ignores a typed `--listen` and `--host`. With no record it uses its own plan.
 - A site start does not use the record's addresses, so `--listen` does not stick. It reads the files folder that is named in a record from an earlier release, and exits with an error until `files` leads there.
 - A site serves on `127.0.0.1:7225` by default, or the `port` set in its contract. The engine serves on `127.0.0.1:3787`.

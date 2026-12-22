@@ -607,6 +607,10 @@ browser on it, under the rules of [A first start](#a-first-start), and exits.
 With no terminal, or while the first start still prepares, it exits 1 and prints
 the URL. A start for a port that another program uses exits 1 and prints the port.
 
+A site with `writable` directories gets no login link when the running server is
+from another release. The start then prints the URL and the `SITE stop` command
+to run first.
+
 `SITE stop` stops the server of the directory of the Site data. It waits 15
 seconds at most and exits 1 past that. With no server running it prints that and
 exits 0. It takes `--data-dir` and no other option, and works on a foreground

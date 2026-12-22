@@ -10,7 +10,11 @@ import (
 	"testing"
 
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/cache"
+	"git.tresbien.tech/tresbientech/drupack/launcher/internal/fsguard"
+	"git.tresbien.tech/tresbientech/drupack/launcher/internal/localtls"
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/siteconfig"
+	"git.tresbien.tech/tresbientech/drupack/launcher/internal/state"
+	"git.tresbien.tech/tresbientech/drupack/launcher/internal/state/statetest"
 )
 
 // The stub stands in for the runtime: it answers Drush's user:login with stdout,
@@ -31,7 +35,7 @@ func TestMint(t *testing.T) {
 		if err := os.WriteFile(stub, []byte(script), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		link, failure, err := mint(Launch{Entry: stub}, nil, "http://localhost:3787", "drush.php", t.TempDir())
+		link, failure, err := mint(Facts{Launch: Launch{Args: []string{"SITE"}, Entry: stub}, URL: "http://localhost:3787"}, t.TempDir())
 		if link != row.link || failure != row.failure || err != nil {
 			t.Errorf("%s: mint = %q, %q, %v", row.name, link, failure, err)
 		}
@@ -43,13 +47,6 @@ func TestMint(t *testing.T) {
 // refusal prints its reason and gives no placeholder.
 func TestLoginLineAfterAFailedMint(t *testing.T) {
 	project := t.TempDir()
-	drush := filepath.Join(project, cache.DrushScript)
-	if err := os.MkdirAll(filepath.Dir(drush), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(drush, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
 	site := &packagedStart{Facts: Facts{Launch: Launch{Invoked: "./demo"}, Data: "/var/lib/demo"}}
 	for _, row := range []struct {
 		name, refusal, folder, site, reason string
@@ -65,24 +62,17 @@ func TestLoginLineAfterAFailedMint(t *testing.T) {
 		if err := os.WriteFile(stub, []byte("#!/bin/sh\nprintf '%s' '"+row.refusal+"' >&2\nexit 1\n"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		l := Launch{Invoked: "./drupack", Entry: stub, ConsoleOwned: true}
-		read, write, err := os.Pipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		stderr := os.Stderr
-		os.Stderr = write
-		_, login, _, err := entrance(l, nil, project, nil, "http://localhost:3787")
-		os.Stderr = stderr
-		write.Close()
-		printed, _ := io.ReadAll(read)
+		f := Facts{Launch: Launch{Args: []string{"./drupack"}, Invoked: "./drupack", Entry: stub, ConsoleOwned: true}, URL: "http://localhost:3787", Script: "drush.php"}
+		var login string
+		var err error
+		reason := printed(t, &os.Stderr, func() { _, login, _, err = entrance(f, project, nil) })
 		if login != row.folder || err != nil {
 			t.Errorf("%s: folder Login = %q, %v, want %q", row.name, login, err, row.folder)
 		}
-		if string(printed) != row.reason {
-			t.Errorf("%s: printed %q, want %q", row.name, printed, row.reason)
+		if reason != row.reason {
+			t.Errorf("%s: printed %q, want %q", row.name, reason, row.reason)
 		}
-		_, failure, err := mint(l, nil, "http://localhost:3787", drush, project)
+		_, failure, err := mint(f, project)
 		if login := site.loginLine("", failure); login != row.site || err != nil {
 			t.Errorf("%s: site Login = %q, %v, want %q", row.name, login, err, row.site)
 		}
@@ -355,30 +345,172 @@ func TestSiteDrushRefusesARecordedFilesFolderWithoutItsLink(t *testing.T) {
 	}
 }
 
-// The stub writes the call it gets, then a link. The running server serves the copy in
-// Site data at the recorded address, whatever this start planned.
-func TestAHandoverMintsFromTheApplicationInSiteData(t *testing.T) {
-	f := newSite(t, siteconfig.Site{Port: 7225, Writable: []string{"web/themes/custom"}})
-	f.record(t, `{"listen":"127.0.0.1:9000","host":"localhost","scheme":"http"}`)
-	app := filepath.Join(f.data, "app")
-	if err := os.Mkdir(app, 0o700); err != nil {
+// watched makes l a start that a person watches, over a runtime that stands in for an
+// installed site. The runtime answers operate.php, and a mint with a link on port 9000.
+// minted is the mint's environment, with its Drush entry as ENTRY, or nil.
+func watched(t *testing.T, l *Launch) (minted func() map[string]string) {
+	t.Helper()
+	seen := filepath.Join(t.TempDir(), "seen")
+	l.ConsoleOwned, l.Entry = true, fakeRuntime(t, `case "$2" in *operate.php) echo '{"installed": true}'; exit ;; esac
+{ env; echo "ENTRY=$2"; } > '`+seen+`'
+echo https://localhost:9000/user/reset/1/x`)
+	return func() map[string]string {
+		content, err := os.ReadFile(seen)
+		if err != nil {
+			return nil
+		}
+		got := environmentOf(Command{Env: strings.Split(strings.TrimSpace(string(content)), "\n")})
+		for _, name := range []string{"_", "PWD", "OLDPWD", "SHLVL", "COLUMNS"} {
+			delete(got, name)
+		}
+		return got
+	}
+}
+
+// mintsAsDrush fails unless minted ran as the reader's own drush command in cwd runs.
+func mintsAsDrush(t *testing.T, minted map[string]string, l Launch, c command, cwd string) {
+	t.Helper()
+	call, err := drushPlan(l, c, cwd)
+	if err != nil {
 		t.Fatal(err)
 	}
-	seen, stub := filepath.Join(t.TempDir(), "seen"), filepath.Join(t.TempDir(), "runtime")
-	script := "#!/bin/sh\nprintf '%s\\n' \"$2\" \"$DRUPACK_RUNTIME_APP_DIR\" \"$DRUPACK_DRUSH_SCRIPT\" \"$DRUPACK_RUNTIME_HOST\" > '" + seen + "'\necho http://localhost:9000/user/reset/1/x\n"
-	if err := os.WriteFile(stub, []byte(script), 0o700); err != nil {
+	want := environmentOf(call)
+	want["ENTRY"] = call.Args[2]
+	for name, value := range want {
+		if minted[name] != value {
+			t.Errorf("the mint ran with %s = %q, want %q", name, minted[name], value)
+		}
+		delete(minted, name)
+	}
+	if len(minted) > 0 {
+		t.Errorf("the mint also ran with %v", minted)
+	}
+}
+
+// printed returns what run writes to stream, os.Stdout or os.Stderr.
+func printed(t *testing.T, stream **os.File, run func()) string {
+	t.Helper()
+	read, write, err := os.Pipe()
+	if err != nil {
 		t.Fatal(err)
 	}
+	before := *stream
+	*stream = write
+	run()
+	*stream = before
+	write.Close()
+	out, _ := io.ReadAll(read)
+	return string(out)
+}
+
+// servedSite is a Site data with a writable list, whose server of release holds the lease.
+func servedSite(t *testing.T, release string) (siteFixture, Launch, func() map[string]string) {
+	t.Helper()
+	f := newSite(t, siteconfig.Site{Port: 7225, Mercure: true, Writable: []string{"web/themes/custom"}})
+	f.record(t, `{"listen":"127.0.0.1:9000","host":"localhost","scheme":"https"}`)
+	put(t, filepath.Join(f.data, "runtime", "ca-bundle.pem"), "roots")
+	put(t, filepath.Join(f.data, "mercure_publisher_secret"), "pub")
+	put(t, filepath.Join(f.data, "mercure_subscriber_secret"), "sub")
+	put(t, filepath.Join(f.data, "app", ".release"), release)
+	statetest.HoldLease(t, f.data)
 	l := f.launch()
-	l.Entry, l.ConsoleOwned = stub, true
-	s := packagedStart{Facts: Facts{Launch: l, Data: f.data, Host: "planned"}, installed: true, c: parseLine(t, false, "--no-browser")}
-	s.site.Writable = []string{"web/themes/custom"}
-	if err := s.held(startPlan{Bind: "127.0.0.1", Port: 7225, Host: "planned"}); err != nil {
+	t.Chdir(f.cwd)
+	return f, l, watched(t, &l)
+}
+
+// The running server answers at the recorded address, whatever the second start asks for.
+func TestASiteHandoverMintsAsDrushDoes(t *testing.T) {
+	f, l, minted := servedSite(t, "release-1")
+	if err := start(l, parseLine(t, false, "--no-browser", "--host", "planned.test", "--data-dir", f.data)); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(seen)
-	if want := strings.Join([]string{app + "/drush", app, filepath.Join(app, cache.DrushScript), "localhost", ""}, "\n"); err != nil || string(got) != want {
-		t.Errorf("the mint ran with\n%s%v, want\n%s", got, err, want)
+	mintsAsDrush(t, minted(), l, parseDrush(t, false, "--data-dir", f.data, "status"), f.cwd)
+}
+
+func TestAHandoverToAnotherReleaseMintsNoLink(t *testing.T) {
+	f, l, minted := servedSite(t, "release-0")
+	var out string
+	failure := printed(t, &os.Stderr, func() {
+		out = printed(t, &os.Stdout, func() {
+			if err := start(l, parseLine(t, false, "--no-browser", "--data-dir", f.data)); err != nil {
+				t.Error(err)
+			}
+		})
+	})
+	if want := "fixture-site is already serving this Site data.\n\n  URL:   https://localhost:9000/\n"; out != want {
+		t.Errorf("printed %q, want %q", out, want)
+	}
+	if want := "No login link: the running server is from another release. To start this one, first run ./fixture-site stop --data-dir " + f.data + ".\n"; failure != want {
+		t.Errorf("printed %q on standard error, want %q", failure, want)
+	}
+	if got := minted(); got != nil {
+		t.Errorf("a mint ran with %v", got)
+	}
+	if release, err := os.ReadFile(filepath.Join(f.data, "app", ".release")); string(release) != "release-0" {
+		t.Errorf(".release = %q, %v", release, err)
+	}
+}
+
+// drupalProject is a project a start serves, with a hub and Drush.
+func drupalProject(t *testing.T) engineFixture {
+	t.Helper()
+	f := newProject(t, `{"extra": {"drupack": {"mercure": true}}}`)
+	for _, file := range []string{"web/index.php", "web/core/lib/Drupal.php", cache.DrushScript} {
+		put(t, filepath.Join(f.project, filepath.FromSlash(file)), "<?php")
+	}
+	return f
+}
+
+func TestAFolderHandoverMintsAsDrushDoes(t *testing.T) {
+	f := drupalProject(t)
+	entry := state.FolderEntry(f.root, fsguard.Canonical(f.project), false)
+	put(t, filepath.Join(entry.Path(), "ca-bundle.pem"), "roots")
+	put(t, filepath.Join(entry.Path(), "mercure_publisher_secret"), "pub")
+	put(t, filepath.Join(entry.Path(), "mercure_subscriber_secret"), "sub")
+	if err := entry.WriteListener(state.Listener{Listen: "127.0.0.1:9000", Host: "localhost", Scheme: "https"}); err != nil {
+		t.Fatal(err)
+	}
+	statetest.HoldLease(t, entry.Path())
+	l := f.launch()
+	minted := watched(t, &l)
+	c := parseLine(t, true, "start", f.project)
+	c.options.NoBrowser = true
+	if err := start(l, c); err != nil {
+		t.Fatal(err)
+	}
+	mintsAsDrush(t, minted(), l, parseDrush(t, true, "status"), f.project)
+}
+
+// The start writes its bundle and its hub secrets before it mints.
+func TestAnEngineStartMintsAsDrushDoes(t *testing.T) {
+	f := drupalProject(t)
+	roots := filepath.Join(realDir(t), "roots.pem")
+	put(t, roots, "roots")
+	l := f.launch()
+	l.Parent = append(l.Parent, "DRUPACK_CA_FILE="+roots)
+	minted := watched(t, &l)
+	e := &engineStart{Facts: Facts{Launch: l}, c: parseLine(t, true, "start", f.project)}
+	if _, err := e.check(); err != nil {
+		t.Fatal(err)
+	}
+	plan := startPlan{Bind: "127.0.0.1", Port: 9000, Host: "localhost", Scheme: "https", URL: "https://localhost:9000/"}
+	staged, err := e.stage(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(staged.dir.Path(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := staged.dir.WriteListener(plan.record()); err != nil {
+		t.Fatal(err)
+	}
+	ready, err := e.prepare(plan, localtls.Choice{Source: "test", Root: roots}, "", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mintsAsDrush(t, minted(), l, parseDrush(t, true, "status"), f.project)
+	if want := fsguard.Canonical(staged.dir.Path()) + "/mercure.db"; ready.config.Mercure == nil || ready.config.Mercure.DB != want {
+		t.Errorf("the hub = %+v, want the database %s", ready.config.Mercure, want)
 	}
 }
 

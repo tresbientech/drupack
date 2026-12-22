@@ -36,6 +36,10 @@ type Address struct {
 	Recorded bool
 }
 
+func (a Address) URL() string {
+	return siteURL(a.Scheme, a.Host, a.Port)
+}
+
 func (a Address) Mercure() string {
 	return mercureURL(a.Scheme, a.Bind, a.Port)
 }
@@ -68,4 +72,14 @@ func Served(dir state.Dir, name string, s Site, typed state.Listener) (Address, 
 	}
 	record.Host = cmp.Or(typed.Host, record.Host, unresolvedHost)
 	return Address{record, bind, port, recorded}, nil
+}
+
+// heldAddress is the address that the server holding dir recorded. With no record, such as
+// an unreadable one the reader removed, it is the one this start planned.
+func heldAddress(dir state.Dir, name string, s Site, plan startPlan) (Address, error) {
+	a, err := Served(dir, name, s, state.Listener{})
+	if err == nil && !a.Recorded {
+		a = plan.address()
+	}
+	return a, err
 }

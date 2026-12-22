@@ -79,8 +79,6 @@ func TestEnvKinds(t *testing.T) {
 			[]string{"DRUPACK_RUNTIME_DATA_DIR", "DRUSH_OPTIONS_URI", "DRUPACK_DRUSH_SCRIPT"}},
 		{"a site's prepare reads the inputs over Site data", laid, Operate,
 			with(laidVariables, map[string]string{"DRUPACK_ADMIN_PASSWORD": "typed", "DRUPACK_DATABASE": "mysql"}), nil},
-		{"a login mint for a served site runs the release's Drush off PATH", Facts{Launch: launch, Data: site.Data, Files: site.Files, Scratch: site.Scratch, Host: site.Host, URL: site.URL, Script: "/cache/app/vendor/drush/drush/drush.php"}, Drush,
-			with(siteVariables, map[string]string{"PATH": tools + separator + "/bin", "DRUPACK_DRUSH_SCRIPT": "/cache/app/vendor/drush/drush/drush.php", "DRUPACK_RUNTIME_STATIC_ROOT": "/stale"}), nil},
 		{"a site's drush keeps the inherited password and reads no typed input", laid, Drush,
 			with(laidVariables, map[string]string{"DRUPACK_ADMIN_PASSWORD": "inherited", "DRUPACK_RUNTIME_OPEN": "http://stale/"}), []string{"DRUPACK_DATABASE"}},
 		{"a site's export reads what its drush reads", laid, Export,

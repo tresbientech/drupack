@@ -164,14 +164,12 @@ func runInFolder(l Launch, c command) error {
 	}
 	f := Facts{Launch: l}
 	var call Command
-	switch {
-	case c.word == "drush" && l.Engine:
-		call, err = engineDrush(f, c, cwd)
-	case c.word == "drush":
-		call, err = siteDrush(f, c, cwd)
-	case c.word == "dr":
+	switch c.word {
+	case "drush":
+		call, err = planDrush(f, c, cwd)
+	case "dr":
 		call, err = engineCore(f, c, cwd)
-	case c.word == "composer":
+	case "composer":
 		call, err = engineComposer(f, c, cwd)
 	default:
 		var export exportCall

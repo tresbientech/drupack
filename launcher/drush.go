@@ -1,11 +1,13 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/cache"
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/caddyfile"
@@ -14,11 +16,10 @@ import (
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/state"
 )
 
-// drushCall runs application's drush entry on script with words. Drush's
-// children, and Tome's, run the php on PATH, which bin/ points back at the runtime.
-func drushCall(f Facts, k Kind, application, script string, words []string) Command {
-	f.Script = script
-	return runtimePHPCall(f, k, application, append([]string{filepath.Join(application, "drush")}, words...))
+// drush returns the call that runs words in the Drush of f.Script. Drush's children, and
+// Tome's, run the php on PATH, which bin/ points back at the runtime.
+func (f Facts) drush(k Kind, words ...string) Command {
+	return runtimePHPCall(f, k, f.Bin, append([]string{filepath.Join(f.Bin, "drush")}, words...))
 }
 
 // runtimePHPCall runs arguments through the runtime's php-cli with application's
@@ -28,96 +29,114 @@ func runtimePHPCall(f Facts, k Kind, application string, arguments []string) Com
 	return Command{Path: f.Entry, Args: append([]string{f.Args[0], "php-cli"}, arguments...), Env: f.Env(k)}
 }
 
-func siteDrush(f Facts, c command, cwd string) (Command, error) {
-	site, err := siteconfig.Load(f.Application)
+// planDrush plans the reader's drush in the site or the project that c and cwd name.
+func planDrush(f Facts, c command, cwd string) (Command, error) {
+	plan := siteDrush
+	if f.Engine {
+		plan = engineDrush
+	}
+	f, err := plan(f, c, cwd)
 	if err != nil {
 		return Command{}, err
+	}
+	return f.drush(Drush, c.words...), nil
+}
+
+func siteDrush(f Facts, c command, cwd string) (Facts, error) {
+	site, err := siteconfig.Load(f.Application)
+	if err != nil {
+		return f, err
 	}
 	// Drush's own help and list read no site.
 	if len(c.words) > 0 && slices.Contains([]string{"--help", "-h", "list"}, c.words[0]) {
-		return drushCall(f, Drush, f.Application, filepath.Join(f.Application, cache.DrushScript), c.words), nil
+		f.Bin, f.Script = f.Application, filepath.Join(f.Application, cache.DrushScript)
+		return f, nil
 	}
-	s, err := openSite(f, site, c, cwd)
-	if err != nil {
-		return Command{}, err
-	}
-	return s.drush(Drush, c.words), nil
-}
-
-// openedSite is a Site data a drush or export call addresses: the application it
-// runs, what the last start served and the static listener's port.
-type openedSite struct {
-	application string
-	f           Facts
-	// staticURL is where Tome exports, "" for a site without a static listener.
-	staticURL string
-}
-
-func (s openedSite) drush(k Kind, words []string) Command {
-	return drushCall(s.f, k, s.application, filepath.Join(s.application, cache.DrushScript), words)
+	f, _, err = openSite(f, site, c, cwd)
+	return f, err
 }
 
 // openSite reads the Site data c names and gives Drush and settings.php the
 // environment the last start served. It starts no server and takes no lease.
-func openSite(f Facts, site siteconfig.Site, c command, cwd string) (openedSite, error) {
-	l := f.Launch
-	fromCwd := func(path string) string {
-		if filepath.IsAbs(path) {
-			return path
-		}
-		return filepath.Join(cwd, path)
+func openSite(f Facts, site siteconfig.Site, c command, cwd string) (Facts, startPlan, error) {
+	data := c.options.DataDir
+	if !filepath.IsAbs(data) {
+		data = filepath.Join(cwd, data)
 	}
-	data := fromCwd(c.options.DataDir)
 	if _, err := os.Stat(filepath.Join(data, "settings.php")); err != nil {
-		return openedSite{}, fmt.Errorf("This Site data has no site yet: %s. Start %s once to create one.", fsguard.Canonical(data), l.Name)
+		return f, startPlan{}, fmt.Errorf("This Site data has no site yet: %s. Start %s once to create one.", fsguard.Canonical(data), f.Name)
 	}
 	typed := state.Listener{Listen: c.options.Listen, StaticListen: c.options.StaticListen, Host: c.options.Host}
-	served, err := Served(state.At(data), l.Name, siteTarget(site), typed)
+	served, err := Served(state.At(data), f.Name, siteTarget(site), typed)
 	if err != nil {
-		return openedSite{}, err
+		return f, startPlan{}, err
 	}
 	plan, err := served.Plan(site.Static != nil, "site")
 	if err != nil {
-		return openedSite{}, err
+		return f, startPlan{}, err
 	}
-
 	restrictUmask()
-	data, err = filepath.EvalSymlinks(data)
+	if f, err = siteFolders(f, data, served.FilesDir, site.Static != nil); err != nil {
+		return f, startPlan{}, err
+	}
+	if f, err = lastStartSite(f, site, served); err != nil {
+		return f, startPlan{}, err
+	}
+	return f, plan, layTranslations(f.Bin, filepath.Join(f.Files, "translations"))
+}
+
+// siteFolders creates the folders of Site data and adds their resolved paths. recorded is
+// the folder older Site data names for public files, or "".
+func siteFolders(f Facts, data, recorded string, static bool) (Facts, error) {
+	data, err := filepath.EvalSymlinks(data)
 	if err != nil {
-		return openedSite{}, err
+		return f, err
 	}
 	warnExposed(data)
-	files, scratch, err := siteDirs(data, served.FilesDir, site.Static != nil)
+	files, scratch, err := siteDirs(data, recorded, static)
 	if err != nil {
-		return openedSite{}, err
+		return f, err
 	}
 	f.Data, f.Files, f.Scratch = fsguard.Canonical(data), fsguard.Canonical(files), fsguard.Canonical(scratch)
-	f.Host, f.URL = plan.Host, plan.URL
-	staticURL := ""
-	if plan.Static != nil {
-		f.StaticRoot = fsguard.Canonical(filepath.Join(data, staticDir))
-		staticURL = plan.Static.URL
+	if static {
+		f.StaticRoot = f.Data + "/" + staticDir
 	}
-	if bundle, ok := state.At(scratch).Bundle(); ok {
+	return f, nil
+}
+
+// errOtherRelease is lastStartSite's answer for a site whose own application another release laid.
+var errOtherRelease = errors.New("This Site data holds another release's application")
+
+// lastStartSite adds what the last start of a site left in the folders of f: its
+// application, CA bundle and hub. a is the address the site serves on. A start writes them,
+// then reads them here, so its Drush runs as the reader's does.
+func lastStartSite(f Facts, site siteconfig.Site, a Address) (Facts, error) {
+	f.Host, f.URL, f.Bin = a.Host, a.URL(), f.Application
+	if len(site.Writable) > 0 {
+		if !cache.SiteAppCurrent(f.Data, f.AppChecksum) {
+			return f, fmt.Errorf("%w. Start %s once to lay this release's: %s", errOtherRelease, f.Name, f.Data)
+		}
+		f.Bin = cache.SiteApp(f.Data)
+		f.SiteApp = f.Bin
+	}
+	f.Script = filepath.Join(f.Bin, cache.DrushScript)
+	return lastBundleAndHub(f, state.At(f.Scratch), state.At(f.Data), site.Mercure, a)
+}
+
+// lastBundleAndHub adds the CA bundle in bundles and the hub whose secrets are in dir. A
+// state no start has served holds no secrets, and drush creates none: the hub is nil then.
+func lastBundleAndHub(f Facts, bundles, dir state.Dir, mercure bool, a Address) (Facts, error) {
+	if bundle, ok := bundles.Bundle(); ok {
 		f.CAFile = bundle
 	}
-	if site.Mercure {
-		if f.Hub, err = servedHub(state.At(data), served.Mercure()); err != nil {
-			return openedSite{}, err
-		}
+	if !mercure {
+		return f, nil
 	}
-	application := l.Application
-	if len(site.Writable) > 0 {
-		if !cache.SiteAppCurrent(data, l.AppChecksum) {
-			return openedSite{}, fmt.Errorf("This Site data holds another release's application. Start %s once to lay this release's: %s", l.Name, fsguard.Canonical(data))
-		}
-		application = cache.SiteApp(data)
-		f.SiteApp = application
+	publisher, subscriber, ok, err := dir.MercureSecrets()
+	if ok {
+		f.Hub = &caddyfile.Mercure{URL: a.Mercure(), Publisher: publisher, Subscriber: subscriber, DB: fsguard.Canonical(dir.Path()) + "/mercure.db"}
 	}
-	if err := layTranslations(application, filepath.Join(files, "translations")); err != nil {
-		return openedSite{}, err
-	}
-	return openedSite{application, f, staticURL}, nil
+	return f, err
 }
 
 // layTranslations copies the application's bundled translations into directory,
@@ -141,16 +160,6 @@ func layTranslations(application, directory string) error {
 		}
 	}
 	return nil
-}
-
-// servedHub reads the secrets of the hub served at url. A state no start has
-// served holds no secrets, and drush creates none: the hub is nil then.
-func servedHub(dir state.Dir, url string) (*caddyfile.Mercure, error) {
-	publisher, subscriber, ok, err := dir.MercureSecrets()
-	if err != nil || !ok {
-		return nil, err
-	}
-	return &caddyfile.Mercure{URL: url, Publisher: publisher, Subscriber: subscriber}, nil
 }
 
 // engineProject is the engine project a call addresses and the cache entry holding
@@ -178,36 +187,35 @@ func openFolder(l Launch, cwd string) (engineProject, error) {
 	return engineProject{project, composer, state.FolderEntry(l.Root, fsguard.Canonical(project), l.FoldCase)}, nil
 }
 
-// drush returns the call that runs words in the project's Drush. Drush and
-// settings.php get the CA bundle and hub of the last start.
-func (f engineProject) drush(facts Facts, k Kind, words []string) (Command, error) {
-	if bundle, ok := f.entry.Bundle(); ok {
-		facts.CAFile = bundle
+// lastStartFolder is lastStartSite for a project folder. Script is "" for a project without Drush.
+func lastStartFolder(f Facts, p engineProject, a Address) (Facts, error) {
+	f.URL, f.Bin = strings.TrimSuffix(a.URL(), "/"), f.Application
+	script := filepath.Join(p.project, cache.DrushScript)
+	if info, err := os.Stat(script); err == nil && info.Mode().IsRegular() {
+		f.Script = script
 	}
-	if f.composer.Mercure {
-		a, err := Served(f.entry, facts.Name, engineTarget(), state.Listener{})
-		if err != nil {
-			return Command{}, err
-		}
-		if a.Recorded {
-			if facts.Hub, err = servedHub(f.entry, a.Mercure()); err != nil {
-				return Command{}, err
-			}
-		}
-	}
-	script := filepath.Join(f.project, cache.DrushScript)
-	if info, err := os.Stat(script); err != nil || !info.Mode().IsRegular() {
-		return Command{}, fmt.Errorf("%s has no Drush: %s does not exist. Run composer require drush/drush in it.", fsguard.Canonical(f.project), fsguard.Canonical(script))
-	}
-	return drushCall(facts, k, facts.Application, script, words), nil
+	return lastBundleAndHub(f, p.entry, p.entry, p.composer.Mercure && a.Recorded, a)
 }
 
-func engineDrush(facts Facts, c command, cwd string) (Command, error) {
-	f, err := openFolder(facts.Launch, cwd)
-	if err != nil {
-		return Command{}, err
+// folderDrush is lastStartFolder for a command that needs the project's Drush.
+func folderDrush(f Facts, p engineProject, a Address) (Facts, error) {
+	f, err := lastStartFolder(f, p, a)
+	if err == nil && f.Script == "" {
+		err = fmt.Errorf("%s has no Drush: %s does not exist. Run composer require drush/drush in it.", fsguard.Canonical(p.project), fsguard.Canonical(filepath.Join(p.project, cache.DrushScript)))
 	}
-	return f.drush(facts, Drush, c.words)
+	return f, err
+}
+
+func engineDrush(f Facts, _ command, cwd string) (Facts, error) {
+	p, err := openFolder(f.Launch, cwd)
+	if err != nil {
+		return f, err
+	}
+	a, err := Served(p.entry, f.Name, engineTarget(), state.Listener{})
+	if err != nil {
+		return f, err
+	}
+	return folderDrush(f, p, a)
 }
 
 // vendorRoot finds the project holding cwd: the nearest directory at or above

@@ -94,10 +94,7 @@ func parseDrush(t *testing.T, engine bool, words ...string) command {
 
 // drushPlan returns the call main runs for a drush command in cwd.
 func drushPlan(l Launch, c command, cwd string) (Command, error) {
-	if l.Engine {
-		return engineDrush(Facts{Launch: l}, c, cwd)
-	}
-	return siteDrush(Facts{Launch: l}, c, cwd)
+	return planDrush(Facts{Launch: l}, c, cwd)
 }
 
 func TestSiteDrushEnvironment(t *testing.T) {

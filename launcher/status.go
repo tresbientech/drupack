@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"git.tresbien.tech/tresbientech/drupack/launcher/internal/siteconfig"
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/state"
 )
 
@@ -93,35 +92,17 @@ func runStatus(l Launch, c command, out io.Writer) error {
 // drushStatus runs drush status for the server of named, a folder or Site data,
 // and returns its output within wait.
 func drushStatus(l Launch, c command, named string, wait time.Duration) (string, error) {
-	f, words := Facts{Launch: l}, []string{"status", "--no-ansi"}
-	var call Command
-	if l.Engine {
-		project, err := openFolder(l, named)
-		if err != nil {
-			return "", err
-		}
-		if call, err = project.drush(f, Drush, words); err != nil {
-			return "", err
-		}
-		// The engine's Drush finds its project from the working directory.
-		call.Dir = project.project
-	} else {
-		site, err := siteconfig.Load(l.Application)
-		if err != nil {
-			return "", err
-		}
-		c.options.DataDir = named
-		opened, err := openSite(f, site, c, "")
-		if err != nil {
-			return "", err
-		}
-		call = opened.drush(Drush, words)
+	c.words, c.options.DataDir = []string{"status", "--no-ansi"}, named
+	call, err := planDrush(Facts{Launch: l}, c, named)
+	if err != nil {
+		return "", err
 	}
 	// A PHP child Drush starts can hold the output open past the kill, so its drain shares the budget.
 	ctx, cancel := context.WithTimeout(context.Background(), wait-time.Second)
 	defer cancel()
 	child := exec.CommandContext(ctx, call.Path, call.Args[1:]...)
-	child.Env, child.Dir, child.WaitDelay = call.Env, call.Dir, time.Second
+	// The engine's Drush finds its project from the working directory.
+	child.Env, child.Dir, child.WaitDelay = call.Env, named, time.Second
 	var stderr bytes.Buffer
 	child.Stderr = &stderr
 	report, err := child.Output()

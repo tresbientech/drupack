@@ -17,7 +17,6 @@ import (
 	"strconv"
 	"strings"
 
-	"git.tresbien.tech/tresbientech/drupack/launcher/internal/cache"
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/caddyfile"
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/fsguard"
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/localtls"
@@ -45,6 +44,11 @@ func (p startPlan) record() state.Listener {
 		record.StaticListen = urlHost(p.Static.Bind) + ":" + strconv.Itoa(p.Static.Port)
 	}
 	return record
+}
+
+// address is where a server of this plan answers.
+func (p startPlan) address() Address {
+	return Address{p.record(), p.Bind, p.Port, true}
 }
 
 type staticPlan struct {
@@ -361,12 +365,11 @@ func otherPort(port int) int {
 // engineStart is the engine's start of a project folder.
 type engineStart struct {
 	Facts
-	c                command
-	project, docroot string
-	composer         siteconfig.Composer
+	engineProject
+	c       command
+	docroot string
 	// installed is nil when the probe cannot tell, such as for a database it cannot reach.
 	installed *bool
-	entry     state.Dir
 	// staticRoot is "" for a project without a static listener.
 	staticRoot string
 }
@@ -447,24 +450,21 @@ func (e *engineStart) held(plan startPlan) error {
 	if !personPresent(l) {
 		return fmt.Errorf("%s already serves %s", l.Name, e.project)
 	}
-	// The record names the address that server took, not the one this start planned.
-	bind, url := plan.Bind, plan.URL
-	a, err := Served(e.entry, l.Name, engineTarget(), state.Listener{})
+	a, err := heldAddress(e.entry, l.Name, engineTarget(), plan)
 	if err != nil {
 		return err
 	}
-	if a.Recorded {
-		bind, url = a.Bind, siteURL(a.Scheme, a.Host, a.Port)
+	if e.Facts, err = lastStartFolder(e.Facts, e.engineProject, a); err != nil {
+		return err
 	}
-	url = strings.TrimSuffix(url, "/")
-	link, login, install, err := entrance(l, e.Env(Drush), e.project, e.installed, url)
+	link, login, install, err := entrance(e.Facts, e.project, e.installed)
 	if err != nil {
 		return err
 	}
 	var summary strings.Builder
-	writeRows(&summary, [][2]string{{"URL:    ", url}, {"Login:  ", login}, {"Install:", install}})
+	writeRows(&summary, [][2]string{{"URL:    ", e.URL}, {"Login:  ", login}, {"Install:", install}})
 	fmt.Printf("%s already serves %s.\n\n%s", l.Name, l.shown(e.project), summary.String())
-	if page := e.c.browserPage(true, bind, link, install, url); page != "" {
+	if page := e.c.browserPage(true, a.Bind, link, install, e.URL); page != "" {
 		openBrowser(page)
 	}
 	return nil
@@ -472,20 +472,21 @@ func (e *engineStart) held(plan startPlan) error {
 
 func (e *engineStart) prepare(plan startPlan, choice localtls.Choice, accessLog, errorLog string, proxies []string) (ready, error) {
 	l := e.Launch
-	entryPath := fsguard.Canonical(e.entry.Path())
-	var err error
-	if e.CAFile, err = storeBundle(e.Facts, e.entry, choice); err != nil {
-		return ready{}, err
-	}
-	url := strings.TrimSuffix(plan.URL, "/")
-	link, login, install, err := entrance(l, e.Env(Drush), e.project, e.installed, url)
-	if err != nil {
+	if err := storeBundle(e.Facts, e.entry, choice); err != nil {
 		return ready{}, err
 	}
 	if e.composer.Mercure {
-		if e.Hub, err = serveHub(e.entry, plan, entryPath+"/mercure.db"); err != nil {
+		if _, _, err := e.entry.CreateMercureSecrets(); err != nil {
 			return ready{}, err
 		}
+	}
+	var err error
+	if e.Facts, err = lastStartFolder(e.Facts, e.engineProject, plan.address()); err != nil {
+		return ready{}, err
+	}
+	link, login, install, err := entrance(e.Facts, e.project, e.installed)
+	if err != nil {
+		return ready{}, err
 	}
 	// A background server outlives its terminal, so its Caddy log goes to a file that rolls,
 	// next to the server log.
@@ -500,7 +501,7 @@ func (e *engineStart) prepare(plan startPlan, choice localtls.Choice, accessLog,
 	}
 	var summary strings.Builder
 	writeRows(&summary, [][2]string{
-		{"URL:    ", url},
+		{"URL:    ", e.URL},
 		{"Login:  ", login},
 		{"Install:", install},
 		{"Static: ", static},
@@ -511,13 +512,14 @@ func (e *engineStart) prepare(plan startPlan, choice localtls.Choice, accessLog,
 	})
 	summary.WriteString(nameHint(choice) + trustHint(l, choice) + "Starting the web server.\n")
 	// The server opens the browser once the site answers.
-	e.Open = e.c.browserPage(personPresent(l), plan.Bind, link, install, url)
-	config := caddyfile.Config{Mode: caddyfile.Engine, ID: path.Base(entryPath), Docroot: e.docroot, Mercure: e.Hub, LogPath: caddyLog, AccessLog: accessLog, ErrorLog: errorLog, TrustedProxies: proxies}
+	e.Open = e.c.browserPage(personPresent(l), plan.Bind, link, install, e.URL)
+	config := caddyfile.Config{Mode: caddyfile.Engine, ID: filepath.Base(e.entry.Path()), Docroot: e.docroot, Mercure: e.Hub, LogPath: caddyLog, AccessLog: accessLog, ErrorLog: errorLog, TrustedProxies: proxies}
 	if plan.Static != nil {
 		// The server creates no export directory.
 		config.Static = &caddyfile.Static{Bind: plan.Static.Bind, Port: plan.Static.Port, Root: e.staticRoot, Dynamic: e.composer.Static.Dynamic}
 	}
-	e.Bin = l.Application
+	// The server runs no Drush.
+	e.Script = ""
 	return ready{facts: e.Facts, config: config, summary: summary.String(), rules: e.project, argv0: l.Args[0], cwd: e.project}, nil
 }
 
@@ -533,16 +535,6 @@ func engineStaticRoot(l Launch, env []string, project, docroot, cacheEntry strin
 	}
 	root := staticDirectory(docroot, cmp.Or(setting.Directory, defaultStaticDirectory))
 	return checkStaticRoot(root, []string{docroot, cacheEntry}, l.FoldCase)
-}
-
-// serveHub creates dir's Mercure secrets and returns the hub the server runs.
-// db is the hub's database file.
-func serveHub(dir state.Dir, plan startPlan, db string) (*caddyfile.Mercure, error) {
-	publisher, subscriber, err := dir.CreateMercureSecrets()
-	if err != nil {
-		return nil, err
-	}
-	return &caddyfile.Mercure{URL: mercureURL(plan.Scheme, plan.Bind, plan.Port), Publisher: publisher, Subscriber: subscriber, DB: db}, nil
 }
 
 // projectFile returns rules/name when it is a regular file, else "".
@@ -628,21 +620,20 @@ func serveArguments(argv0, file string, config caddyfile.Config) []string {
 // login of an installed one: link is the one-time login link a browser opens,
 // login the Login line, which holds the link or the command that mints one.
 // Each may be empty. installed is nil when the probe cannot tell.
-func entrance(l Launch, env []string, project string, installed *bool, url string) (link, login, install string, err error) {
+func entrance(f Facts, project string, installed *bool) (link, login, install string, err error) {
 	if installed != nil && !*installed {
-		return "", "", url + "/core/install.php", nil
+		return "", "", f.URL + "/core/install.php", nil
 	}
-	drush := project + "/" + filepath.ToSlash(cache.DrushScript)
-	if info, err := os.Stat(drush); err != nil || !info.Mode().IsRegular() {
+	if f.Script == "" {
 		fmt.Fprintf(os.Stderr, "No login link: %s has no Drush. composer require drush/drush adds one.\n", project)
 		return "", "", "", nil
 	}
 	// The link is a credential: a start nobody watches prints the command for
 	// one, so no log holds a link.
-	if !personPresent(l) {
-		return "", folderLoginLine(l.Invoked, url, ""), "", nil
+	if !personPresent(f.Launch) {
+		return "", folderLoginLine(f.Invoked, f.URL, ""), "", nil
 	}
-	link, failure, err := mint(l, env, url, drush, project)
+	link, failure, err := mint(f, project)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -650,7 +641,7 @@ func entrance(l Launch, env []string, project string, installed *bool, url strin
 		// The folder's own settings may block uid 1 or name no reachable database yet;
 		// the server still starts, and Drupal's own error page says which.
 		explainMintFailure(failure)
-		return "", folderLoginLine(l.Invoked, url, failure), "", nil
+		return "", folderLoginLine(f.Invoked, f.URL, failure), "", nil
 	}
 	return link, link, "", nil
 }
@@ -662,26 +653,21 @@ func folderLoginLine(invoked, url, failure string) string {
 	return fmt.Sprintf("run %s drush user:login%s --uri=%s", invoked, nameOption(failure), url)
 }
 
-// storeBundle writes an HTTPS start's CA bundle into the folder's entry and
-// returns its path. An HTTP start deletes it, so Drush stops trusting a root
-// the site no longer serves, and the path is "".
-func storeBundle(f Facts, entry state.Dir, choice localtls.Choice) (string, error) {
+// storeBundle writes an HTTPS start's CA bundle into entry. An HTTP start deletes it, so
+// Drush stops trusting a root the site no longer serves.
+func storeBundle(f Facts, entry state.Dir, choice localtls.Choice) error {
 	if choice.Source == "none" {
-		return "", entry.RemoveBundle()
+		return entry.RemoveBundle()
 	}
 	public, err := os.ReadFile(f.value("DRUPACK_CA_FILE"))
 	if err != nil {
-		return "", err
+		return err
 	}
 	root, err := os.ReadFile(choice.Root)
 	if err != nil {
-		return "", err
+		return err
 	}
-	if err := entry.WriteBundle(append(append(public, '\n'), root...)); err != nil {
-		return "", err
-	}
-	bundle, _ := entry.Bundle()
-	return bundle, nil
+	return entry.WriteBundle(append(append(public, '\n'), root...))
 }
 
 func nameHint(choice localtls.Choice) string {

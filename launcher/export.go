@@ -33,38 +33,31 @@ func siteExport(f Facts, c command, cwd string) (exportCall, error) {
 	if site.Static == nil {
 		return exportCall{}, errors.New("export needs a site whose composer.json sets extra.drupack.static")
 	}
-	s, err := openSite(f, site, c, cwd)
+	f, plan, err := openSite(f, site, c, cwd)
 	if err != nil {
 		return exportCall{}, err
 	}
-	uri := s.staticURL
-	if namesURI(c.words) {
-		uri = ""
-	}
-	return exportCall{
-		probe: s.drush(Export, []string{"php:eval", tomeProbe}),
-		run:   s.drush(Export, exportWords(uri, c.words)),
-	}, nil
+	return exportOf(f, plan.Static.URL, c.words), nil
 }
 
 // engineExport plans the engine's export of the project holding cwd. A project
 // exported before its first start has no recorded URL, so the words must name one.
-func engineExport(facts Facts, c command, cwd string) (exportCall, error) {
-	f, err := openFolder(facts.Launch, cwd)
+func engineExport(f Facts, c command, cwd string) (exportCall, error) {
+	p, err := openFolder(f.Launch, cwd)
 	if err != nil {
 		return exportCall{}, err
 	}
-	if f.composer.Static == nil {
-		return exportCall{}, fmt.Errorf("%s/composer.json sets no extra.drupack.static, so there is nothing to export.", fsguard.Canonical(f.project))
+	if p.composer.Static == nil {
+		return exportCall{}, fmt.Errorf("%s/composer.json sets no extra.drupack.static, so there is nothing to export.", fsguard.Canonical(p.project))
+	}
+	a, err := Served(p.entry, f.Name, engineTarget(), state.Listener{})
+	if err != nil {
+		return exportCall{}, err
 	}
 	uri := ""
 	if !namesURI(c.words) {
-		a, err := Served(f.entry, facts.Name, engineTarget(), state.Listener{})
-		if err != nil {
-			return exportCall{}, err
-		}
 		if !a.Recorded || a.StaticListen == "" {
-			return exportCall{}, fmt.Errorf("Cannot read a recorded static URL for %s. Start it once, or pass --uri URL.", fsguard.Canonical(f.project))
+			return exportCall{}, fmt.Errorf("Cannot read a recorded static URL for %s. Start it once, or pass --uri URL.", fsguard.Canonical(p.project))
 		}
 		plan, err := a.Plan(true, "project")
 		if err != nil {
@@ -72,22 +65,20 @@ func engineExport(facts Facts, c command, cwd string) (exportCall, error) {
 		}
 		uri = plan.Static.URL
 	}
-	run, err := f.drush(facts, Export, exportWords(uri, c.words))
-	if err != nil {
+	if f, err = folderDrush(f, p, a); err != nil {
 		return exportCall{}, err
 	}
-	probe, err := f.drush(facts, Export, []string{"php:eval", tomeProbe})
-	return exportCall{probe, run}, err
+	return exportOf(f, uri, c.words), nil
 }
 
-// exportWords are Drush's words for an export: Tome's export at uri, then the
-// reader's. A reader who names the URL gets none added, and uri is "" then.
-func exportWords(uri string, words []string) []string {
+// exportOf is Tome's export at uri with the reader's words, and its probe. A reader who
+// names the URL gets none added.
+func exportOf(f Facts, uri string, words []string) exportCall {
 	command := []string{"tome:static", "--yes"}
-	if uri != "" {
+	if !namesURI(words) {
 		command = append(command, "--uri="+uri)
 	}
-	return append(command, words...)
+	return exportCall{probe: f.drush(Export, "php:eval", tomeProbe), run: f.drush(Export, append(command, words...)...)}
 }
 
 // namesURI reports whether the words name Drush's --uri, in its long, joined or

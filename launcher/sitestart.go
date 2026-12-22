@@ -128,38 +128,29 @@ func (s *packagedStart) check() (checked, error) {
 }
 
 // stage creates Site data and its directories, and resolves their links.
-func (s *packagedStart) stage(plan startPlan) (staged, error) {
+func (s *packagedStart) stage(startPlan) (staged, error) {
 	l := s.Launch
 	restrictUmask()
 	if err := fsguard.Create(s.typedData); err != nil {
 		return staged{}, err
 	}
-	data, err := filepath.EvalSymlinks(s.typedData)
+	served, err := Served(state.At(s.typedData), l.Name, siteTarget(s.site), state.Listener{})
 	if err != nil {
 		return staged{}, err
 	}
-	warnExposed(data)
-	served, err := Served(state.At(data), l.Name, siteTarget(s.site), state.Listener{})
-	if err != nil {
-		return staged{}, err
-	}
-	files, scratch, err := siteDirs(data, served.FilesDir, s.site.Static != nil)
-	if err != nil {
+	if s.Facts, err = siteFolders(s.Facts, s.typedData, served.FilesDir, s.site.Static != nil); err != nil {
 		return staged{}, err
 	}
 	// The Caddyfile holds the resolved paths, and a link can lead to a brace or a glob.
-	if err := caddyfile.RefuseRoot("--data-dir", fsguard.Canonical(data)); err != nil {
+	if err := caddyfile.RefuseRoot("--data-dir", s.Data); err != nil {
 		return staged{}, err
 	}
-	if err := caddyfile.RefuseRoot("The Files directory", fsguard.Canonical(files)); err != nil {
+	if err := caddyfile.RefuseRoot("The Files directory", s.Files); err != nil {
 		return staged{}, err
 	}
-	s.Data, s.Files, s.Scratch = fsguard.Canonical(data), fsguard.Canonical(files), fsguard.Canonical(scratch)
-	s.Host, s.URL = plan.Host, plan.URL
-	staged := staged{dir: state.At(data), logDir: s.Data + "/logs"}
+	staged := staged{dir: state.At(s.Data), logDir: s.Data + "/logs"}
 	staged.answered = []string{fsguard.Canonical(l.Application), fsguard.Canonical(cache.SiteApp(s.Data)), s.Files}
 	if s.site.Static != nil {
-		s.StaticRoot = s.Data + "/" + staticDir
 		staged.answered = append(staged.answered, s.StaticRoot)
 	}
 	return staged, nil
@@ -382,60 +373,54 @@ func (s *packagedStart) held(plan startPlan) error {
 	if !s.installed {
 		return fmt.Errorf("Another %s start is preparing this Site data: %s", s.Launch.Name, s.Data)
 	}
-	// The record names the address that server took, not the one this start
-	// planned. A Site data whose unreadable record the reader removed holds none,
-	// and falls back to this start's plan.
-	bind, url := plan.Bind, siteURL(state.UnrecordedScheme, plan.Host, plan.Port)
-	a, err := Served(state.At(s.Data), s.Launch.Name, siteTarget(s.site), state.Listener{})
+	a, err := heldAddress(state.At(s.Data), s.Launch.Name, siteTarget(s.site), plan)
 	if err != nil {
 		return err
 	}
-	if a.Recorded {
-		bind, url = a.Bind, siteURL(a.Scheme, a.Host, a.Port)
-		s.Host, s.URL = a.Host, url
-	}
+	url := a.URL()
 	if !personPresent(s.Launch) {
 		return fmt.Errorf("%s already serves this Site data at %s: %s", s.Launch.Name, url, s.Data)
 	}
 	// Two FrankenPHP processes over one database and one runtime directory would
 	// corrupt both, so the start hands its reader the running site instead.
-	application := s.Launch.Application
-	if len(s.site.Writable) > 0 {
-		application = fsguard.Canonical(cache.SiteApp(s.Data))
-		s.SiteApp = application
-	}
-	link, failure, err := s.login(application, url)
-	if err != nil {
+	link, login := "", ""
+	switch s.Facts, err = lastStartSite(s.Facts, s.site, a); {
+	case errors.Is(err, errOtherRelease):
+		fmt.Fprintf(os.Stderr, "No login link: the running server is from another release. To start this one, first run %s stop --data-dir %s.\n", s.Invoked, s.Data)
+	case err != nil:
 		return err
-	}
-	if link == "" {
-		explainMintFailure(failure)
+	default:
+		var failure string
+		if link, failure, err = mint(s.Facts, s.Bin, dashboard); err != nil {
+			return err
+		}
+		if link == "" {
+			explainMintFailure(failure)
+		}
+		login = s.loginLine(link, failure)
 	}
 	var summary strings.Builder
-	writeRows(&summary, [][2]string{{"URL:  ", url}, {"Login:", s.loginLine(link, failure)}})
+	writeRows(&summary, [][2]string{{"URL:  ", url}, {"Login:", login}})
 	fmt.Printf("%s is already serving this Site data.\n\n%s", s.Launch.Name, summary.String())
-	if page := s.c.browserPage(true, bind, link, url); page != "" {
+	if page := s.c.browserPage(true, a.Bind, link, url); page != "" {
 		openBrowser(page)
 	}
 	return nil
 }
 
-// login mints the one-time login link for uid 1 at url, opening the dashboard,
-// through application's Drush. failure is Drush's reason when it mints none.
-func (s *packagedStart) login(application, url string) (link, failure string, err error) {
-	s.Script = filepath.Join(application, cache.DrushScript)
-	return mint(s.Launch, s.Env(Drush), url, filepath.Join(application, "drush"), application, "/admin/dashboard")
-}
+// dashboard is the page that a site's login link opens.
+const dashboard = "/admin/dashboard"
 
-// mint runs Drush's user:login for uid 1 at url and returns the link, or the
-// reason Drush gave when it mints none. The link is a working credential bound
-// for a terminal or a browser command, so it must start with url and its slash.
-func mint(l Launch, env []string, url, drush, directory string, path ...string) (link, failure string, err error) {
-	command := exec.Command(l.Entry, append([]string{"php-cli", drush, "user:login", "--no-browser", "--uri=" + url}, path...)...)
-	command.Dir = directory
+// mint runs Drush's user:login for uid 1 at f.URL from directory and returns the link, or
+// the reason Drush gave when it mints none. path is the page the link opens. The link is a
+// working credential bound for a terminal or a browser command, so it must start with
+// f.URL and its slash.
+func mint(f Facts, directory string, path ...string) (link, failure string, err error) {
+	call := f.drush(Drush, append([]string{"user:login", "--no-browser", "--uri=" + f.URL}, path...)...)
+	command := exec.Command(call.Path, call.Args[1:]...)
 	// Drush wraps error text at COLUMNS, 80 with no terminal; a wide value keeps a
 	// failed mint's reason on one line.
-	command.Env = append(slices.Clone(env), "COLUMNS=1000")
+	command.Dir, command.Env = directory, append(call.Env, "COLUMNS=1000")
 	var out, reason bytes.Buffer
 	command.Stdout, command.Stderr = &out, &reason
 	if err := command.Run(); err != nil {
@@ -443,7 +428,7 @@ func mint(l Launch, env []string, url, drush, directory string, path ...string) 
 			return "", "", fmt.Errorf("Cannot run Drush: %w", err)
 		}
 	}
-	if link = strings.TrimSpace(out.String()); !strings.HasPrefix(link, strings.TrimSuffix(url, "/")+"/") {
+	if link = strings.TrimSpace(out.String()); !strings.HasPrefix(link, strings.TrimSuffix(f.URL, "/")+"/") {
 		return "", strings.Join(strings.Fields(reason.String()), " "), nil
 	}
 	return link, "", nil
@@ -479,33 +464,31 @@ func nameOption(failure string) string {
 // loginLine is the Login line of a summary: link, or the command that mints
 // one after a mint that failed with failure.
 func (s *packagedStart) loginLine(link, failure string) string {
-	return cmp.Or(link, fmt.Sprintf("run %s drush --data-dir %s user:login%s /admin/dashboard", s.Invoked, s.Data, nameOption(failure)))
+	return cmp.Or(link, fmt.Sprintf("run %s drush --data-dir %s user:login%s %s", s.Invoked, s.Data, nameOption(failure), dashboard))
 }
 
 // prepare lays the application, runs PHP's prepare, whose step lines and
 // refusal reach the reader as they run, and mints the login link.
 func (s *packagedStart) prepare(plan startPlan, choice localtls.Choice, accessLog, errorLog string, proxies []string) (ready, error) {
 	l, site := s.Launch, s.site
-	dir := state.At(s.Data)
-	var err error
-	if s.CAFile, err = storeBundle(s.Facts, state.At(s.Scratch), choice); err != nil {
+	if err := storeBundle(s.Facts, state.At(s.Scratch), choice); err != nil {
 		return ready{}, err
 	}
 	if site.Mercure {
-		if s.Hub, err = serveHub(dir, plan, s.Data+"/mercure.db"); err != nil {
+		if _, _, err := state.At(s.Data).CreateMercureSecrets(); err != nil {
 			return ready{}, err
 		}
 	}
-	application := l.Application
 	if len(site.Writable) > 0 {
 		if err := cache.LaySiteApp(s.Data, l.AppChecksum, appPayload, site.Writable, os.Stderr); err != nil {
 			return ready{}, fmt.Errorf("Cannot lay the application in Site data: %s: %w", s.Data, err)
 		}
-		application = cache.SiteApp(s.Data)
-		s.SiteApp = application
 	}
-	application = fsguard.Canonical(application)
-	s.Bin, s.Script = application, filepath.Join(application, cache.DrushScript)
+	var err error
+	if s.Facts, err = lastStartSite(s.Facts, site, plan.address()); err != nil {
+		return ready{}, err
+	}
+	application := fsguard.Canonical(s.Bin)
 	var prepared struct {
 		// Adopted reports whether the database already held a site, and
 		// Credentials whether an owed step needed the administrator's.
@@ -525,7 +508,7 @@ func (s *packagedStart) prepare(plan startPlan, choice localtls.Choice, accessLo
 	// one, so no log holds a link.
 	person, link, failure := personPresent(l), "", ""
 	if person {
-		if link, failure, err = s.login(application, plan.URL); err != nil {
+		if link, failure, err = mint(s.Facts, application, dashboard); err != nil {
 			return ready{}, err
 		}
 		if link == "" {
