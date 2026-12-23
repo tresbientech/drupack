@@ -20,11 +20,11 @@ respond @hostLikePath 403
 @publicStoragePhp path_regexp "(?i)^/(sites/[^/]+/files/|files/).*\.php[. ]*(/|$)"
 respond @publicStoragePhp 404
 # .htaccess 143-149. Each exemption is anchored at the root and takes no tail. The second
-# is the script that the .htaccess of the Statistics module allows.
+# is the script that the .htaccess of the Statistics module allows, where Drupal finds modules.
 @phpBelowRoot {
 	path_regexp "(?i)^/(.+/.*|autoload)\.php[. ]*(/|$)"
 	not path_regexp "^/core/([^/]+|modules/system/tests/(https?|modules/legacy_front_controller_test/test_index))\.php$"
-	not path_regexp "^/modules/[^/]+/statistics/statistics\.php$"
+	not path_regexp "^/(sites/[^/]+/)?(modules|profiles)/([^/]+/)*statistics/statistics\.php$"
 }
 respond @phpBelowRoot 403
 # A directory request php_server would rewrite to its index.php after these guards.

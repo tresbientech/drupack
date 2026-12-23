@@ -361,8 +361,8 @@ PHP file below the docroot root. A rewrite that the snippet makes is not checked
 again. The guards also block every path under `/.drupack/`.
 
 The guards allow one script of a contrib module, as the module's own
-`.htaccess` does on Apache: `statistics.php` of Statistics. The module sits in
-`modules/contrib/` or another folder directly under `modules/`.
+`.htaccess` does on Apache: `statistics.php` of Statistics. The module sits
+below `modules/` or `profiles/`, at the root or in a folder of `sites/`.
 
 A `mercure` block in this file fails the start, or under a `name` splits the
 hub from `mercure_publish()`. Hub directives go in

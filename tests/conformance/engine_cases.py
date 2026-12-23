@@ -54,8 +54,9 @@ CHILD_SETTINGS = ("echo ini_get('memory_limit'), \"\\n\";"
 PHP_MARKER_OUTPUT = "guard-probe-executed"
 PHP_MARKER = f"<?php echo '{PHP_MARKER_OUTPUT}';"
 TEXT_MARKER = "guard-probe-served"
-# The script that the Statistics module allows in its own .htaccess.
-MODULE_SCRIPT = "modules/contrib/statistics/statistics.php"
+# The script that the Statistics module allows in its own .htaccess, in three places for modules.
+MODULE_SCRIPTS = ("modules/contrib/statistics/statistics.php", "profiles/probe/statistics/statistics.php",
+                  "sites/all/modules/statistics/statistics.php")
 SVG_MARKER = b'<svg xmlns="http://www.w3.org/2000/svg"><title>guard-probe-svgz</title></svg>'
 # The settings docs/run-as-a-service.md gives a project, and a page that prints what Drupal's
 # own middleware makes of the request under them.
@@ -297,7 +298,7 @@ class EngineExecutable(harness.ConformanceCase):
     def test_the_guards_reproduce_the_htaccess_rules(self):
         # A body holding a marker means the file was served or the script ran.
         for relative in ("modules/probe/probe.php", "modules/probe/upper.PHP", "core/probe-core.php",
-                         "probe-root.php", "sites/default/files/probe.php", MODULE_SCRIPT,
+                         "probe-root.php", "sites/default/files/probe.php", *MODULE_SCRIPTS,
                          "modules/contrib/statistics/other.php"):
             self.marker(relative, PHP_MARKER)
         for relative in ("vendor/notes.txt", "sites/default/files/config_probe/sync/plain.txt",
@@ -326,7 +327,8 @@ class EngineExecutable(harness.ConformanceCase):
                                          "/modules/contrib/statistics/other.php",
                                          "/modules/contrib/statistics/statistics.php/x",
                                          "/modules/contrib/statistics/STATISTICS.PHP",
-                                         "/modules/contrib/statistics/src/statistics.php"]),
+                                         "/modules/contrib/statistics/src/statistics.php",
+                                         "/libraries/modules/statistics/statistics.php"]),
             "site configuration": (403, ["/sites/default/settings.php", "/sites/default/settings.php/x",
                                          "/sites/default/SETTINGS.PHP", "/sites/default/default.services.yml",
                                          "/sites/default/settings.txt"]),
@@ -337,7 +339,8 @@ class EngineExecutable(harness.ConformanceCase):
             "protected directory": (403, ["/vendor/notes.txt", "/vendor/",
                                           "/sites/default/files/config_probe/sync/plain.txt"]),
             "public storage php": (404, ["/sites/default/files/probe.php", "/sites/default/files/probe.php/x",
-                                         "/sites/default/files/PROBE.PHP"]),
+                                         "/sites/default/files/PROBE.PHP",
+                                         "/sites/default/files/modules/statistics/statistics.php"]),
             # A browser drops the tab from the third shape.
             "host-like path": (403, ["//evil.example/../probe-dir", "/%5Cevil.example/../probe-dir",
                                      "/%09/evil.example/../../probe-dir", "//probe-both"]),
@@ -353,7 +356,8 @@ class EngineExecutable(harness.ConformanceCase):
                     self.assertNotIn(PHP_MARKER_OUTPUT, body)
                     self.assertNotIn(TEXT_MARKER, body)
         for path, expected in (("/.well-known/probe.txt", TEXT_MARKER), ("/core/probe-core.php", PHP_MARKER_OUTPUT),
-                               ("/probe-root.php", PHP_MARKER_OUTPUT), (f"/{MODULE_SCRIPT}", PHP_MARKER_OUTPUT)):
+                               ("/probe-root.php", PHP_MARKER_OUTPUT),
+                               *((f"/{script}", PHP_MARKER_OUTPUT) for script in MODULE_SCRIPTS)):
             with self.subTest(rule="allowed", path=path):
                 status, _, body = self.fetch(port, path)
                 self.assertEqual(status, 200, body[:200])
