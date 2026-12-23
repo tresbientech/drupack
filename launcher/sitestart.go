@@ -62,8 +62,6 @@ type packagedStart struct {
 	site siteconfig.Site
 	// typedData is --data-dir from the working directory, before any link resolves.
 	typedData string
-	// installed reports whether check found an installed site before the claim.
-	installed bool
 }
 
 func (s *packagedStart) fromCwd(path string) string {
@@ -100,13 +98,9 @@ func (s *packagedStart) check() (checked, error) {
 		return checked{}, err
 	}
 	s.typedData = s.fromCwd(o.DataDir)
-	var owed struct {
-		Installed bool `json:"installed"`
-	}
-	if err := operate(l, s.Env(Operate), &owed, false, "check", "site", fsguard.Canonical(s.typedData)); err != nil {
+	if err := operate(l, s.Env(Operate), new(any), false, "check", "site", fsguard.Canonical(s.typedData)); err != nil {
 		return checked{}, err
 	}
-	s.installed = owed.Installed
 	target := siteTarget(s.site)
 	listen := cmp.Or(o.Listen, target.DefaultListen)
 	bind, port, err := parseListen(listen, "--listen")
@@ -373,8 +367,8 @@ func personPresent(l Launch) bool {
 // held hands a person the running site. Two FrankenPHP processes over one database and one
 // runtime directory would corrupt both. A holder still preparing has no site to hand over.
 func (s *packagedStart) held(plan startPlan) (served string, in entrance, err error) {
-	if !s.installed {
-		return "", in, fmt.Errorf("Another %s start is preparing this Site data: %s", s.Name, s.Data)
+	if phase, _, err := state.At(s.Data).Phase(); err != nil || phase == state.Preparing {
+		return "", in, cmp.Or(err, preparing(s.Name, "Site data", s.Data))
 	}
 	a, err := heldAddress(state.At(s.Data), s.Name, siteTarget(s.site), plan)
 	if err != nil {

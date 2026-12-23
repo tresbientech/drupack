@@ -78,8 +78,8 @@ func TestRelayPrintsTheStopCommandBoldGreenOnATerminal(t *testing.T) {
 func TestRelayReturnsTheChildsCodeAfterTheRestOfTheLog(t *testing.T) {
 	exited := make(chan int, 1)
 	exited <- 3
-	out, code := served(t, "Another demo start is preparing this Site data\n", exited, false)
-	if code != 3 || out != "Another demo start is preparing this Site data\n" {
+	out, code := served(t, "A demo start is still preparing this Site data: /data\n", exited, false)
+	if code != 3 || out != "A demo start is still preparing this Site data: /data\n" {
 		t.Fatalf("code %d, printed %q, want 3 and the whole log", code, out)
 	}
 }

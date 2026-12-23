@@ -35,6 +35,23 @@ while (microtime(true) < $deadline && !file_exists($argv[3])) {
 """
 
 
+def hold_lease(case, data):
+    """Hold serving.lock in data from a PHP process until the case ends."""
+    script = case.case_dir / "holder.php"
+    script.write_text(_FLOCK_HOLDER)
+    ack = case.case_dir / "lock-acquired"
+    release = case.case_dir / "release-lock"
+    holder = harness.popen([str(harness.BINARY), "php-cli", str(script), str(data / "serving.lock"),
+                            str(ack), str(release), str(harness.WAITS["lock_hold"].seconds)],
+                           cwd=case.case_dir)
+    case.addCleanup(holder.wait, harness.WAITS["stop"].seconds)
+    case.addCleanup(release.touch)
+    deadline = time.monotonic() + harness.WAITS["lock_ack"].seconds
+    while time.monotonic() < deadline and not ack.exists():
+        time.sleep(0.05)
+    case.assertTrue(ack.exists(), "the PHP holder did not take serving.lock")
+
+
 def _refuses(host, port):
     try:
         socket.create_connection((host, port), timeout=harness.WAITS["port_closed"].seconds).close()
@@ -84,19 +101,7 @@ class WindowsStopCases(harness.ConformanceCase):
     def test_stop_reports_a_server_when_php_flock_holds_the_lease(self):
         data = self.case_dir / "data"
         data.mkdir()
-        script = self.case_dir / "holder.php"
-        script.write_text(_FLOCK_HOLDER)
-        ack = self.case_dir / "lock-acquired"
-        release = self.case_dir / "release-lock"
-        holder = harness.popen([str(harness.BINARY), "php-cli", str(script), str(data / "serving.lock"),
-                                str(ack), str(release), str(harness.WAITS["lock_hold"].seconds)],
-                               cwd=self.case_dir)
-        self.addCleanup(holder.wait, harness.WAITS["stop"].seconds)
-        self.addCleanup(release.touch)
-        deadline = time.monotonic() + harness.WAITS["lock_ack"].seconds
-        while time.monotonic() < deadline and not ack.exists():
-            time.sleep(0.05)
-        self.assertTrue(ack.exists(), "the PHP holder did not take serving.lock")
+        hold_lease(self, data)
         # No stop record exists, so the stop reports a start still preparing.
         result = _stop(data, cwd=self.case_dir)
         self.assertNotIn("is not running", result.stdout, "the lease probe read a PHP flock holder as no server")

@@ -71,21 +71,35 @@ func TestLease(t *testing.T) {
 }
 
 // The runtime's watch writes the record the fixture holds.
-func TestStopChannelReadsTheRuntimesRecord(t *testing.T) {
+func TestPhase(t *testing.T) {
 	record, err := os.ReadFile(filepath.Join("..", "..", "..", "runtime", "frankenphp", "watch", "testdata", "stop.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "stop.json"), record, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	channel, err := state.At(dir).StopChannel()
-	if err != nil || channel != (state.Channel{Port: 49152, Token: "fixture-token"}) {
-		t.Errorf("StopChannel() = %+v, %v", channel, err)
-	}
-	if _, err := state.At(t.TempDir()).StopChannel(); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("StopChannel() without a record = %v, want fs.ErrNotExist", err)
+	for _, row := range []struct {
+		name           string
+		held, recorded bool
+		phase          state.Phase
+		channel        state.Channel
+	}{
+		{"no lease", false, false, state.Stopped, state.Channel{}},
+		{"a free lease beside an earlier server's record", false, true, state.Stopped, state.Channel{}},
+		{"a held lease with no record", true, false, state.Preparing, state.Channel{}},
+		{"a server", true, true, state.Serving, state.Channel{Port: 49152, Token: "fixture-token"}},
+	} {
+		dir := t.TempDir()
+		if row.held {
+			statetest.HoldLease(t, dir)
+		}
+		if row.recorded {
+			if err := os.WriteFile(state.At(dir).StopRecordPath(), record, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		phase, channel, err := state.At(dir).Phase()
+		if err != nil || phase != row.phase || channel != row.channel {
+			t.Errorf("%s: Phase() = %v, %+v, %v, want %v and %+v", row.name, phase, channel, err, row.phase, row.channel)
+		}
 	}
 }
 
@@ -171,8 +185,8 @@ func TestStopRecord(t *testing.T) {
 	if err := dir.ClearStopRecord(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := dir.StopChannel(); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("StopChannel() after the clear = %v", err)
+	if _, err := os.Stat(dir.StopRecordPath()); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the record after the clear: %v", err)
 	}
 }
 

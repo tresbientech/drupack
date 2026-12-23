@@ -84,15 +84,25 @@ type Channel struct {
 	Token string `json:"token"`
 }
 
-// StopChannel reads the stop record. A missing record is fs.ErrNotExist: the
-// start that holds the lease has not answered yet.
-func (d Dir) StopChannel() (Channel, error) {
-	content, err := os.ReadFile(filepath.Join(d.path, stopRecordName))
-	if err != nil {
-		return Channel{}, err
+// Phase is no server, a start that has not answered yet, or a server.
+type Phase int
+
+const Stopped, Preparing, Serving Phase = 0, 1, 2
+
+// Phase reads the lease, then the stop record. A free lease is Stopped whatever
+// record an earlier server left. channel is the stop channel of a server.
+func (d Dir) Phase() (phase Phase, channel Channel, err error) {
+	if held, err := d.Lease(); err != nil || !held {
+		return Stopped, channel, err
 	}
-	var channel Channel
-	return channel, json.Unmarshal(content, &channel)
+	content, err := os.ReadFile(d.StopRecordPath())
+	if errors.Is(err, fs.ErrNotExist) {
+		return Preparing, channel, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(content, &channel)
+	}
+	return Serving, channel, err
 }
 
 // Stop asks the server to stop the way Ctrl+C stops it. It returns "" when the

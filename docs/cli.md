@@ -88,6 +88,8 @@ requests. Past that it ends them, prints a message on standard error and exits
 A second start on a folder that a server already serves hands over. It prints
 the served URL with the login link, the command that mints one or the install
 address. It then opens the browser and exits 0. With no terminal it exits 1.
+While another start still prepares, a second start prints that state, opens
+no browser and exits 1.
 
 A first word that is no command is taken as `DIR`, so a folder named `start`,
 `stop`, `oxipng` or `jpegtran` takes `./start`. `logs` is no command and is refused as `DIR`, so a
@@ -604,8 +606,9 @@ so it serves in the foreground too.
 One server at a time serves the directory of the Site data, whatever port a
 second start requests. A second start of a site that already serves opens the
 browser on it, under the rules of [A first start](#a-first-start), and exits.
-With no terminal, or while the first start still prepares, it exits 1 and prints
-the URL. A start for a port that another program uses exits 1 and prints the port.
+With no terminal it exits 1 and prints the URL. While another start still
+prepares, it prints that state, opens no browser and exits 1. A start for a port
+that another program uses exits 1 and prints the port.
 
 A site with `writable` directories gets no login link when the running server is
 from another release. The start then prints the URL and the `SITE stop` command

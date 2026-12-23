@@ -595,12 +595,11 @@ function staticDirectory(string $project, string $docroot): array
     return ['directory' => $directory];
 }
 
-// Whether the Packaged site at $data owes no step. Refuses, before the launcher writes any Site
-// data, when the options lack what an owed step needs.
+// Refuses, before the launcher writes any Site data, when the options lack what an owed step needs.
 function checkSite(string $data, SiteContract $contract): array
 {
-    [$steps] = owedSteps(new SiteData($data), startOptions($contract), $contract);
-    return ['installed' => $steps === []];
+    owedSteps(new SiteData($data), startOptions($contract), $contract);
+    return [];
 }
 
 // Runs the steps $data owes, under the launcher's lease. They are read again here: another start

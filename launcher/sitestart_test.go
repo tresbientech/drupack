@@ -10,6 +10,8 @@ import (
 
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/payload"
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/siteconfig"
+	"git.tresbien.tech/tresbientech/drupack/launcher/internal/state"
+	"git.tresbien.tech/tresbientech/drupack/launcher/internal/state/statetest"
 )
 
 func TestCheckDatabase(t *testing.T) {
@@ -40,22 +42,32 @@ func TestCheckDatabase(t *testing.T) {
 	}
 }
 
-func TestServedRefusesWhenNobodyWatches(t *testing.T) {
+// A second start nobody watches hands nothing over: it names the start that still prepares,
+// then the server that answers.
+func TestHeld(t *testing.T) {
 	if payload.Terminal(os.Stdin) {
 		t.Skip("a terminal on stdin makes the start hand over")
 	}
 	f := newSite(t, siteconfig.Site{Port: 7225})
 	f.record(t, `{"listen":"127.0.0.1:9000","host":"localhost","scheme":"https"}`)
-	s := packagedStart{Facts: Facts{Launch: f.launch(), Data: f.data}}
-	plan := startPlan{Bind: "127.0.0.1", Port: 7225, Host: "localhost"}
-	_, _, err := s.held(plan)
-	if want := "Another fixture-site start is preparing this Site data: " + f.data; err == nil || err.Error() != want {
-		t.Errorf("a holder still preparing: %v, want %q", err, want)
-	}
-	s.installed = true
-	_, _, err = s.held(plan)
-	if want := "fixture-site already serves this Site data at https://localhost:9000/: " + f.data; err == nil || err.Error() != want {
-		t.Errorf("a served site: %v, want %q", err, want)
+	entry := state.At(t.TempDir())
+	for _, row := range []struct {
+		dir                state.Dir
+		mode               startMode
+		preparing, serving string
+	}{
+		{state.At(f.data), &packagedStart{Facts: Facts{Launch: f.launch(), Data: f.data}},
+			"A fixture-site start is still preparing this Site data: " + f.data, "fixture-site already serves this Site data at https://localhost:9000/: " + f.data},
+		{entry, &engineStart{Facts: Facts{Launch: Launch{Name: "drupack", Engine: true}}, engineProject: engineProject{project: "/work/site", entry: entry}},
+			"A drupack start is still preparing this folder: /work/site", "drupack already serves /work/site"},
+	} {
+		statetest.HoldLease(t, row.dir.Path())
+		for _, want := range []string{row.preparing, row.serving} {
+			if _, _, err := row.mode.held(startPlan{Bind: "127.0.0.1", Port: 7225, Host: "localhost"}); err == nil || err.Error() != want {
+				t.Errorf("held = %v, want %q", err, want)
+			}
+			put(t, row.dir.StopRecordPath(), `{"port":1,"token":"x"}`)
+		}
 	}
 }
 

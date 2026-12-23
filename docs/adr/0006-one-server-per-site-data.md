@@ -11,7 +11,7 @@ Two FrankenPHP processes over one database and one runtime directory corrupt bot
 - A start takes an exclusive lock in its state directory: Site data, or a folder's cache entry. The lock lasts until the server exits.
 - On Unix the lock is on an open descriptor that survives the exec into the server. The kernel releases it on a kill. On Windows the launcher waits for the runtime, so the lock stays on its handle.
 - The same lease covers initialization. No separate startup lock exists.
-- A start that cannot take the lease stops. When a person watches and the site is installed, it hands over. It prints the URL and a login link when one is minted. It opens a browser on the link or else the URL, and exits 0. A project folder hands over the same way, with `/core/install.php` in place of the link when it has no installed site.
+- A start that cannot take the lease stops. While the start with the lease still prepares, it prints that state and exits 1. When a server answers and a person watches, it hands over. It prints the URL and a login link when one is minted. It opens a browser on the link or else the URL, and exits 0. A project folder hands over the same way, with `/core/install.php` in place of the link when it has no installed site.
 - A site with writable directories can have a server from another release. Its handover prints the URL, no login link and the command that stops the server. This release's Drush would run on the other release's application.
 - A browser that the server opens has no lease.
 - No route answers a readiness probe. A port probe checks one thing: whether another program uses the address.
@@ -40,7 +40,8 @@ Two FrankenPHP processes over one database and one runtime directory corrupt bot
 ### Status and restart
 
 - A start that claims the lease writes `start.json`: its working directory, its words, and whether it detached. The words do not include the `--foreground` that a detaching parent appends or the passwords.
-- `status` exits 0 while a server answers, 3 with none and 4 while a start prepares, as an LSB status does. A held lease with no `stop.json` is a start that prepares.
+- `status` exits 0 while a server answers, 3 with none and 4 while a start prepares, as an LSB status does.
+- `status`, `stop` and a second start read the state in one place. A free lease is no server. A held lease with no `stop.json` is a start that prepares, and one with the record is a server.
 - A server that answers also gets the project's `drush status`. Its failure prints one line and leaves the exit code unchanged.
 - `restart` replays the record of a detached start. It enters the recorded directory, stops the server and starts again in the background. Because of this, a relative path refers to the same file as in the first start.
 - `restart` exits with an error when there is no record, and on a foreground start, which its terminal or its service manager restarts.

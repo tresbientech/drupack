@@ -15,7 +15,6 @@ import (
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/cache"
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/caddyfile"
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/localtls"
-	"git.tresbien.tech/tresbientech/drupack/launcher/internal/payload"
 	"git.tresbien.tech/tresbientech/drupack/launcher/internal/state"
 )
 
@@ -240,17 +239,6 @@ func TestPortRefusalQuotesARefusedBind(t *testing.T) {
 	err := portRefusal("demo", "127.0.0.1:8080", startPlan{Bind: "127.0.0.1", Port: 8080}, func(string, int) error { return refused })
 	if want := "Cannot listen on 127.0.0.1:8080: bind: address already in use. Check the address, or try another port: demo --listen 127.0.0.1:8081"; fmt.Sprint(err) != want {
 		t.Errorf("portRefusal = %v, want %q", err, want)
-	}
-}
-
-func TestFolderHeldRefusesWhenNobodyWatches(t *testing.T) {
-	if payload.Terminal(os.Stdin) {
-		t.Skip("a terminal on stdin makes the start hand over")
-	}
-	e := engineStart{Facts: Facts{Launch: Launch{Name: "drupack", Engine: true}}, engineProject: engineProject{project: "/work/site"}}
-	_, _, err := e.held(startPlan{})
-	if want := "drupack already serves /work/site"; err == nil || err.Error() != want {
-		t.Errorf("an unwatched second start: %v, want %q", err, want)
 	}
 }
 

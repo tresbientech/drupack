@@ -331,7 +331,7 @@ func TestLinkCommandQuotesEachPath(t *testing.T) {
 func TestSiteStartRefusesFilesOverSiteDataBeforeRecordingThem(t *testing.T) {
 	f := newSite(t, siteconfig.Site{Port: 7225})
 	stub := filepath.Join(t.TempDir(), "runtime")
-	if err := os.WriteFile(stub, []byte("#!/bin/sh\necho '{\"installed\": false}'\n"), 0o700); err != nil {
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\necho '[]'\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	l := f.launch()
@@ -426,6 +426,7 @@ func servedSite(t *testing.T, release string) (siteFixture, Launch, func() map[s
 	put(t, filepath.Join(f.data, "mercure_subscriber_secret"), "sub")
 	put(t, filepath.Join(f.data, "app", ".release"), release)
 	statetest.HoldLease(t, f.data)
+	put(t, state.At(f.data).StopRecordPath(), `{"port":1,"token":"x"}`)
 	l := f.launch()
 	t.Chdir(f.cwd)
 	return f, l, watched(t, &l)
@@ -484,6 +485,7 @@ func TestAFolderHandoverMintsAsDrushDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	statetest.HoldLease(t, entry.Path())
+	put(t, entry.StopRecordPath(), `{"port":1,"token":"x"}`)
 	l := f.launch()
 	minted := watched(t, &l)
 	c := parseLine(t, true, "start", f.project)
@@ -529,7 +531,7 @@ func TestAnEngineStartMintsAsDrushDoes(t *testing.T) {
 
 func TestSiteCheckRefusesACachePathCaddyReadsAsAGlob(t *testing.T) {
 	stub := filepath.Join(t.TempDir(), "runtime")
-	if err := os.WriteFile(stub, []byte("#!/bin/sh\necho '{\"installed\": false}'\n"), 0o700); err != nil {
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\necho '[]'\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, writable := range [][]string{nil, {"web/themes/custom"}} {
@@ -557,7 +559,7 @@ func TestSiteCheckRefusesACachePathCaddyReadsAsAGlob(t *testing.T) {
 func TestSiteStartRefusesBraces(t *testing.T) {
 	f := newSite(t, siteconfig.Site{Port: 7225})
 	stub := filepath.Join(t.TempDir(), "runtime")
-	if err := os.WriteFile(stub, []byte("#!/bin/sh\necho '{\"installed\": false}'\n"), 0o700); err != nil {
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\necho '[]'\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	l := f.launch()

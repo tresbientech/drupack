@@ -303,8 +303,6 @@ func start(l Launch, c command) error {
 		}
 		return nil
 	}
-	// The previous server's stop record outlives it. status reads a held lease
-	// with no record as a start still preparing.
 	if err := staged.dir.ClearStopRecord(); err != nil {
 		return err
 	}
@@ -479,6 +477,9 @@ func (e *engineStart) enter(a Address) (entrance, error) {
 
 func (e *engineStart) held(plan startPlan) (served string, in entrance, err error) {
 	l := e.Launch
+	if phase, _, err := e.entry.Phase(); err != nil || phase == state.Preparing {
+		return "", in, cmp.Or(err, preparing(l.Name, "folder", e.project))
+	}
 	if !personPresent(l) {
 		return "", in, fmt.Errorf("%s already serves %s", l.Name, e.project)
 	}

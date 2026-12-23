@@ -89,7 +89,7 @@ def reset_installation_state(data):
     Site data directory does not re-extract the application."""
     directories = ("files", "private", "config", "tmp")
     files = ("settings.php", "site-installed", "installation-progress", "hash_salt", "site.sqlite",
-              "site.sqlite-shm", "site.sqlite-wal", "site-adopted", "install-started", "listener")
+              "site.sqlite-shm", "site.sqlite-wal", "site-adopted", "install-started", "listener", "stop.json")
     for name in directories:
         shutil.rmtree(data / name, ignore_errors=True)
     for name in files:
@@ -335,7 +335,7 @@ class InterruptedStartAndRace(harness.ConformanceCase):
             self.assertNotEqual(code, 0, "a simultaneous start exited without a failure")
             loser_log = (race_dir / f"{loser_label}.log").read_text(errors="replace")
             loser_path = race_dir / f"{loser_label}.log"
-            self.assertIn(f"Another {harness.SITE['name']} start", loser_log,
+            self.assertIn(f"A {harness.SITE['name']} start is still preparing", loser_log,
                           f"the losing start names no other start: inspect {loser_path}")
             self.assertIn(str(data), loser_log,
                           f"the losing start does not name the Site data directory: inspect {loser_path}")
@@ -402,7 +402,7 @@ class EquivalentPathLock(harness.ConformanceCase):
                     self.fail("a start waited for a lock another process held")
             self.assertNotEqual(result.returncode, 0, "a start took a lock another process held")
             text = log.read_text(errors="replace")
-            self.assertIn(f"Another {harness.SITE['name']} start", text, f"the blocked start names no other start: inspect {log}")
+            self.assertIn(f"A {harness.SITE['name']} start is still preparing", text, f"the blocked start names no other start: inspect {log}")
             self.assertIn(str(data.resolve()), text, "the blocked start does not name the resolved directory")
         finally:
             release.touch()

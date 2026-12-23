@@ -202,14 +202,6 @@ test('the reference site.json reads as the Site contract', function (): void {
     same(['recipe' => '', 'settings' => '', 'siteName' => 'Fixture Site'], get_object_vars(SiteContract::read(__DIR__ . '/site.json')));
 });
 
-test('check records whether Site data owes a step', function (): void {
-    parse();
-    same(['installed' => false], checkSite(scratch(), contract(recipe: 'recipes/site')));
-    $installed = scratch();
-    touch("$installed/site-installed");
-    same(['installed' => true], checkSite($installed, contract()));
-});
-
 test('prepare runs the owed steps and records whether they needed credentials', function (): void {
     parse();
     $site = siteOwing(['administrator']);

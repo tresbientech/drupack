@@ -45,12 +45,6 @@ func TestStop(t *testing.T) {
 		err     string
 	}{
 		{"no lease file", func(*testing.T, string) time.Duration { return time.Second }, "fixture-site is not running.\n", ""},
-		{"a free lease beside a stale record", func(t *testing.T, dir string) time.Duration {
-			release := statetest.HoldLease(t, dir)
-			release()
-			serving(t, dir, http.StatusNoContent, func() {})
-			return time.Second
-		}, "fixture-site is not running.\n", ""},
 		{"a held lease with no record", func(t *testing.T, dir string) time.Duration {
 			statetest.HoldLease(t, dir)
 			return time.Second

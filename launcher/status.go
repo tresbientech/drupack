@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -27,21 +26,19 @@ func runStatus(l Launch, c command, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	held := false
+	phase := state.Stopped
 	if found {
-		if held, err = dir.Lease(); err != nil {
+		if phase, _, err = dir.Phase(); err != nil {
 			return err
 		}
 	}
-	if !held {
+	if phase == state.Stopped {
 		fmt.Fprintf(out, "%s is not running.\n", l.Name)
 		return exitError(3)
 	}
-	if _, err := dir.StopChannel(); errors.Is(err, fs.ErrNotExist) {
-		fmt.Fprintf(out, "A %s start is still preparing this %s: %s\n", l.Name, what, named)
+	if phase == state.Preparing {
+		fmt.Fprintln(out, preparing(l.Name, what, named))
 		return exitError(4)
-	} else if err != nil {
-		return err
 	}
 	a, err := Served(dir, l.Name, Site{Engine: l.Engine}, state.Listener{})
 	if err != nil {

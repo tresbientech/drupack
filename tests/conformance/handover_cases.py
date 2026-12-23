@@ -9,6 +9,7 @@ import socket
 import threading
 
 import harness
+import stop_cases
 
 ADMIN_USER = "handover-admin"
 ADMIN_PASSWORD = "Handover.test.password.2026"
@@ -141,7 +142,7 @@ class ServingLeaseCases(harness.ConformanceCase):
         super().setUp()
         self.data = self.case_dir / "data"
 
-    def test_a_second_start_on_another_port_refuses(self):
+    def test_a_second_start_refuses_on_another_port_and_while_the_first_prepares(self):
         site = harness.Site(harness.BINARY, self.case_dir / "serving")
         site.start(self.data, "--admin-user", ADMIN_USER, "--admin-password", ADMIN_PASSWORD)
         try:
@@ -158,6 +159,15 @@ class ServingLeaseCases(harness.ConformanceCase):
             self.assertEqual(site.fetch("/user/login")[0], 200, "the running site stopped answering")
         finally:
             site.stop()
+        # A held lease with no stop record is a start that still prepares, on an installed site too.
+        (self.data / "stop.json").unlink(missing_ok=True)
+        stop_cases.hold_lease(self, self.data)
+        env, recorded = _console_env(self.case_dir / "recorder")
+        third = harness.run([str(harness.BINARY), CONSOLE_OWNED, "--data-dir", str(self.data)], cwd=self.case_dir,
+                            capture_output=True, text=True, timeout=harness.WAITS["refusal"].seconds, env=env)
+        self.assertEqual(third.returncode, 1, third.stdout)
+        self.assertIn("start is still preparing this Site data", third.stderr)
+        self.assertFalse(recorded.exists(), "a browser opened on a site that does not answer")
 
 
 class TakenPortCases(harness.ConformanceCase):

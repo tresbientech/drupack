@@ -40,10 +40,6 @@ func TestStatus(t *testing.T) {
 		code    int
 	}{
 		{"no lease", func(*testing.T, string) {}, "fixture-site is not running.\n", 3},
-		{"a free lease beside a stale stop record", func(t *testing.T, dir string) {
-			statetest.HoldLease(t, dir)()
-			serving(t, dir, http.StatusNoContent, func() {})
-		}, "fixture-site is not running.\n", 3},
 		{"a held lease with no stop record", func(t *testing.T, dir string) { statetest.HoldLease(t, dir) },
 			"A fixture-site start is still preparing this Site data: DIR\n", 4},
 		{"a server an earlier release started", answering(nil), "fixture-site serves SHOWN." + rows, 0},

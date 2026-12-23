@@ -1,10 +1,8 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -71,24 +69,17 @@ func projectFolder(invoked, written string) (string, error) {
 	return fsguard.Canonical(resolved), nil
 }
 
-// stop ends the server through the channel its stop record names, then waits
-// for the lease to free. A free lease means no server runs, whatever a stale
-// record says. name is the executable's, and what and named describe the
-// target in messages.
+// stop ends the server through its stop channel, then waits for the lease to
+// free. name is the executable's, and what and named describe the target in messages.
 func stop(name string, dir state.Dir, what, named string, wait time.Duration, out io.Writer) error {
-	held, err := dir.Lease()
-	if err != nil {
+	phase, channel, err := dir.Phase()
+	switch {
+	case err != nil:
 		return err
-	}
-	if !held {
+	case phase == state.Stopped:
 		return notRunning(name, out)
-	}
-	channel, err := dir.StopChannel()
-	if errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("A %s start is still preparing this %s: %s", name, what, named)
-	}
-	if err != nil {
-		return err
+	case phase == state.Preparing:
+		return preparing(name, what, named)
 	}
 	if refusal := channel.Stop(); refusal != "" {
 		return fmt.Errorf("The stop channel of %s refused the request (%s): %s", name, refusal, named)
@@ -102,6 +93,10 @@ func stop(name string, dir state.Dir, what, named string, wait time.Duration, ou
 	}
 	fmt.Fprintf(out, "%s stopped.\n", name)
 	return nil
+}
+
+func preparing(name, what, named string) error {
+	return fmt.Errorf("A %s start is still preparing this %s: %s", name, what, named)
 }
 
 func notRunning(name string, out io.Writer) error {
