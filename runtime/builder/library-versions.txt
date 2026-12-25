@@ -18,7 +18,7 @@ libedit 20260512-3.1 libedit-20260512-3.1.tar.gz 432d5e7ea8b0116dd39f2eca7bc11d0
 libiconv 1.19.1 libiconv-1.19.1.tar.gz 9a06844846d664d7122161700c10a64480d7c7bcead3091925a785b38c91edab
 libjpeg 3.2.2 libjpeg-turbo-libjpeg-turbo-3.2.2-0-g1c00544.tar.gz c4851369373f711e04b2cba69ced386c8d88a657e5613fcda91c0cd3db103d88
 libpng v1.6.59 pnggroup-libpng-v1.6.59-0-gcd952f4.tar.gz 56de06e936077ac9282b0de7e4510a18245b8dfbc305fbf94c272258f7c4b0d4
-libsodium 1.0.23-RELEASE libsodium-1.0.23.tar.gz 3d2f0e57f91774f36cc4d71d698a8f5c585ba7f94fe0ecf721cb82e4d6a11a86
+libsodium 1.0.23-RELEASE libsodium-1.0.23.tar.gz 7a43b97568d3a6b6dbfe1ccef8f13a7a0a04d8ec06499c0353014d5bfe47adf4
 libssh2 libssh2-1.11.1 libssh2-1.11.1.tar.gz d9ec76cbe34db98eec3539fe2c899d26b0c837cb3eb466a56b0f109cabf658f7
 libunistring 1.5 libunistring-1.5.tar.gz 5b0ecd46cbf225375f20ab4056197e66a7ac590e2684c069af407ae3383c9d81
 libwebp v1.6.0 webmproject-libwebp-v1.6.0-0-g4fa2191.tar.gz 48c7b41fc22d53c5a8dd969fd0c5b302987a654df8c9f0e7e353c896703ff81c

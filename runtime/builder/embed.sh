@@ -11,7 +11,6 @@ cd /go/src/app
 : > app.tar
 
 build_tags=nobadger,nomysql,nopgx
-symbols=/go/src/app/dist/buildroot/lib/libphp.a.dynsym
 # A glibc build links a dynamic PIE against the host libc. A musl build links a
 # single file that runs on any host.
 # -z now resolves every relocation at load, which leaves the GOT read-only for
@@ -23,7 +22,7 @@ case "$LIBC" in
         libc=glibc
         export SPC_TARGET= SPC_TOOLCHAIN='StaticPHP\Toolchain\GccNativeToolchain'
         static_flags=
-        linker_flags="-pie -Wl,-z,now -Wl,--dynamic-list=$symbols"
+        linker_flags="-pie -Wl,-z,now -Wl,--dynamic-list=/go/src/app/dist/buildroot/lib/libphp.a.dynsym"
         ;;
     musl)
         libc=musl
@@ -32,8 +31,8 @@ case "$LIBC" in
         static_flags=-static-pie
         # musl sizes every new thread's stack from this header, 128 KB without it.
         # PHP threads get 8 MB, glibc's default and musl's largest.
-        # zig's linker takes the export list under the macOS flag name.
-        linker_flags="-static-pie -Wl,-z,stack-size=0x800000 -Wl,-exported_symbols_list,$symbols"
+        # A static program loads no shared extension, so the link needs no export list.
+        linker_flags="-static-pie -Wl,-z,stack-size=0x800000"
         build_tags="static_build,$build_tags"
         ;;
     *) printf 'Unsupported libc: %s\n' "$LIBC" >&2; exit 1 ;;
